@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AFTER EARTH — The Lost Signal</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#05060f; font-family:'Segoe UI',system-ui,sans-serif; color:#e8f0ff; }
+  #scene { position:fixed; inset:0; display:block; cursor:crosshair; }
+
+  /* ---------- shared glass style ---------- */
+  .glass { background:rgba(10,14,32,.55); border:1px solid rgba(120,160,255,.22);
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-radius:16px; box-shadow:0 8px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(160,200,255,.12); }
+
+  .overlay { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    z-index:50; background:radial-gradient(1200px 700px at 50% 30%, rgba(40,30,90,.55), rgba(4,5,14,.94) 70%); }
+  .overlay.hide { opacity:0; pointer-events:none; transition:opacity .8s ease; }
+  .overlay { transition:opacity .8s ease; }
+
+  /* ---------- intro ---------- */
+  #intro .kicker { letter-spacing:.55em; font-size:12px; color:#7fd7ff; text-transform:uppercase; margin-bottom:14px; }
+  #intro h1 { font-size:clamp(44px,9vw,96px); font-weight:800; letter-spacing:.14em;
+    background:linear-gradient(180deg,#dff1ff,#5f8dff 55%,#b06bff);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+    filter:drop-shadow(0 0 24px rgba(95,141,255,.35)); }
+  #intro .sub { margin-top:8px; letter-spacing:.42em; font-size:clamp(12px,2vw,18px); color:#ff5f87; text-transform:uppercase; }
+  #introLines { margin-top:34px; min-height:150px; text-align:center; font-size:clamp(14px,2vw,18px); color:#c9d8ff; line-height:1.9; }
+  #introLines div { opacity:0; animation:lineIn .9s ease forwards; }
+  @keyframes lineIn { from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:none;} }
+  #beginBtn { margin-top:36px; padding:16px 46px; font-size:15px; letter-spacing:.3em; text-transform:uppercase; cursor:pointer;
+    color:#eaf4ff; border:1px solid rgba(110,150,255,.5); border-radius:999px;
+    background:linear-gradient(135deg, rgba(59,130,246,.28), rgba(168,85,247,.22));
+    box-shadow:0 0 34px rgba(80,120,255,.35), inset 0 1px 0 rgba(200,220,255,.25); transition:all .25s ease; }
+  #beginBtn:hover { transform:translateY(-2px); box-shadow:0 0 54px rgba(110,150,255,.55), inset 0 1px 0 rgba(220,235,255,.35); }
+  #introControls { margin-top:30px; display:flex; gap:26px; font-size:12px; color:#8fa3c8; letter-spacing:.08em; }
+  #introControls b { color:#cfe0ff; font-weight:600; }
+  .mobileWarn { display:none; margin-top:18px; color:#ff5f87; font-size:13px; }
+  @media (pointer:coarse){ .mobileWarn{display:block;} #beginBtn{display:none;} }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:20; opacity:0; transition:opacity 1.2s ease; }
+  #hud.on { opacity:1; }
+  .bars { position:absolute; top:22px; left:22px; display:flex; flex-direction:column; gap:10px; }
+  .bar { width:230px; padding:9px 12px 11px; }
+  .bar .lbl { display:flex; justify-content:space-between; font-size:10px; letter-spacing:.28em; color:#9db4dd; text-transform:uppercase; margin-bottom:6px; }
+  .bar .lbl span:last-child { color:#dfe9ff; letter-spacing:.06em; }
+  .track { height:6px; border-radius:99px; background:rgba(120,150,220,.14); overflow:hidden; }
+  .fill { height:100%; border-radius:99px; background:linear-gradient(90deg,#38e8ff,#5f8dff); transition:width .25s ease; box-shadow:0 0 12px rgba(90,160,255,.7); }
+  #enbar { background:linear-gradient(90deg,#ffd166,#ff8fa3); }
+  #hpbar { background:linear-gradient(90deg,#7dff9e,#38e8ff); }
+  .bar.danger .fill { background:linear-gradient(90deg,#ff2e63,#E11D48); }
+  .bar.danger { border-color:rgba(225,29,72,.55); animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 26px rgba(225,29,72,.6);} }
+
+  .objective { position:absolute; top:22px; right:22px; padding:12px 18px; text-align:right; }
+  .objective .lbl { font-size:10px; letter-spacing:.3em; color:#7fd7ff; text-transform:uppercase; }
+  .objective .name { margin-top:4px; font-size:14px; color:#eaf2ff; }
+  .objective .dist { margin-top:2px; font-size:22px; font-weight:700; color:#fff; text-shadow:0 0 14px rgba(110,150,255,.8); }
+  #arrowWrap { margin-top:8px; display:flex; justify-content:flex-end; }
+  #arrow { width:30px; height:30px; display:inline-block; filter:drop-shadow(0 0 6px rgba(120,180,255,.9)); transition:transform .1s linear; }
+
+  #crosshair { position:absolute; top:50%; left:50%; width:5px; height:5px; margin:-2.5px; border-radius:50%;
+    background:rgba(230,242,255,.9); box-shadow:0 0 10px rgba(160,200,255,.9); }
+  #hint { position:absolute; bottom:26px; left:50%; transform:translateX(-50%); font-size:12px; letter-spacing:.22em;
+    color:#8fa3c8; text-transform:uppercase; }
+  #toast { position:absolute; top:16%; left:50%; transform:translateX(-50%); padding:10px 26px; font-size:14px; letter-spacing:.18em;
+    color:#bff3ff; opacity:0; transition:opacity .4s ease; text-transform:uppercase; }
+  #toast.show { opacity:1; }
+  .vignette { position:fixed; inset:0; pointer-events:none; z-index:15; opacity:0; transition:opacity .6s ease;
+    background:radial-gradient(ellipse at center, transparent 42%, rgba(160,10,45,.55) 100%); }
+
+  /* ---------- log modal ---------- */
+  #logModal { display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(3,4,12,.55); }
+  #logModal.on { display:flex; }
+  #logCard { width:min(560px,88vw); padding:34px 38px; }
+  #logTitle { font-size:12px; letter-spacing:.34em; color:#ff5f87; text-transform:uppercase; }
+  #logText { margin-top:18px; font-size:17px; line-height:1.75; color:#dce7ff; }
+  #logClose { margin-top:28px; padding:10px 30px; font-size:12px; letter-spacing:.26em; cursor:pointer; text-transform:uppercase;
+    color:#eaf4ff; border:1px solid rgba(110,150,255,.45); border-radius:999px; background:rgba(59,130,246,.16); }
+  #logClose:hover { background:rgba(59,130,246,.32); }
+
+  /* ---------- end / death ---------- */
+  .endTitle { font-size:clamp(34px,6vw,64px); font-weight:800; letter-spacing:.2em; text-transform:uppercase;
+    background:linear-gradient(180deg,#dff1ff,#5f8dff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .endText { margin-top:22px; max-width:640px; text-align:center; font-size:16px; line-height:1.8; color:#c9d8ff; }
+  #endStats { margin-top:26px; display:flex; gap:30px; font-size:13px; letter-spacing:.2em; color:#7fd7ff; text-transform:uppercase; }
+  .btn2 { margin-top:36px; padding:14px 40px; font-size:13px; letter-spacing:.3em; text-transform:uppercase; cursor:pointer;
+    color:#eaf4ff; border:1px solid rgba(110,150,255,.5); border-radius:999px;
+    background:linear-gradient(135deg, rgba(59,130,246,.28), rgba(168,85,247,.22)); }
+  #death .endTitle { background:linear-gradient(180deg,#ffd9e2,#E11D48); -webkit-background-clip:text; background-clip:text; }
+  #pause p { margin-top:16px; letter-spacing:.3em; color:#8fa3c8; font-size:12px; text-transform:uppercase; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div class="vignette" id="vignette"></div>
+
+<div id="hud">
+  <div class="bars">
+    <div class="bar glass" id="o2wrap"><div class="lbl"><span>Oxygen</span><span id="o2num">100</span></div><div class="track"><div class="fill" id="o2bar"></div></div></div>
+    <div class="bar glass"><div class="lbl"><span>Energy</span><span id="ennum">100</span></div><div class="track"><div class="fill" id="enbar"></div></div></div>
+    <div class="bar glass"><div class="lbl"><span>Vitals</span><span id="hpnum">100</span></div><div class="track"><div class="fill" id="hpbar"></div></div></div>
+  </div>
+  <div class="objective glass">
+    <div class="lbl">Objective</div>
+    <div class="name" id="objectiveText">Reach Relay Beacon 1</div>
+    <div class="dist"><span id="beaconDist">0</span></div>
+    <div id="arrowWrap"><svg id="arrow" viewBox="0 0 24 24" fill="none"><path d="M12 2 L19 20 L12 16 L5 20 Z" fill="#7fd7ff" stroke="#d9ecff" stroke-width="1"/></svg></div>
+  </div>
+  <div id="crosshair"></div>
+  <div id="hint">Collect logs and oxygen cells — follow the arrow</div>
+  <div id="toast" class="glass"></div>
+</div>
+
+<div id="logModal">
+  <div id="logCard" class="glass">
+    <div id="logTitle"></div>
+    <div id="logText"></div>
+    <button id="logClose">Continue Mission</button>
+  </div>
+</div>
+
+<div id="intro" class="overlay">
+  <div class="kicker">Kepler-9 Reconnaissance</div>
+  <h1>AFTER EARTH</h1>
+  <div class="sub">The Lost Signal</div>
+  <div id="introLines"></div>
+  <button id="beginBtn">Begin Mission</button>
+  <div id="introControls">
+    <span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump</span><span><b>Esc</b> pause</span>
+  </div>
+  <div class="mobileWarn">This mission needs a keyboard and mouse. Open on a PC.</div>
+</div>
+
+<div id="pause" class="overlay hide"><div class="glass" style="padding:40px 60px;text-align:center;">
+  <div class="endTitle" style="font-size:30px;">Paused</div><p>Click to resume</p>
+</div></div>
+
+<div id="death" class="overlay hide">
+  <div class="endTitle">Signal Lost</div>
+  <div class="endText">Vitals flatlined on the surface of Kepler-9. The signal is still calling for someone else.</div>
+  <button class="btn2" onclick="location.reload()">Retry Mission</button>
+</div>
+
+<div id="end" class="overlay hide">
+  <div class="kicker" style="letter-spacing:.5em;font-size:12px;color:#7fd7ff;text-transform:uppercase;">Transmission Decoded</div>
+  <div class="endTitle">You Were The Signal</div>
+  <div class="endText" id="endText">The beacon was never calling for help. It was a filter — a four-billion-year-old machine beneath Kepler-9, listening for a mind strong enough to answer. The colony did not vanish. It was chosen. And tonight, so were you.</div>
+  <div id="endStats"></div>
+  <button class="btn2" onclick="location.reload()">Return to Orbit</button>
+</div>
+
+<script type="module" src="./game.js"></script>
+</body>
+</html>
