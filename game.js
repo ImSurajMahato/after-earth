@@ -39,8 +39,31 @@ let holdE=0,holdTarget=null;
 const keys={};
 
 /* ================= rig ================= */
-const bodyRig=makeHumanoid({suit:0x27c9ff,dark:0x141a30,visor:0x9ff3ff});
+let bodyRig=makeHumanoid({suit:0x27c9ff,dark:0x141a30,visor:0x9ff3ff});
 scene.add(bodyRig.group);
+/* second playable soldier: KAV-9 waits at the plaza beacon; press Q to switch */
+const kavRig=makeHumanoid({suit:0xff8a3c,dark:0x2a1408,visor:0xffd166});
+kavRig.group.position.set(0,0,-108);kavRig.group.rotation.y=Math.PI;
+scene.add(kavRig.group);
+const chars={aria:{rig:bodyRig,name:'ARIA-7',pos:new THREE.Vector3(0,0,260)},kav:{rig:kavRig,name:'KAV-9',pos:new THREE.Vector3(0,0,-108)}};
+let activeChar='aria';
+function syncRigVisibility(){
+  bodyRig.group.visible=camMode!=='fpp';
+  chars[activeChar==='aria'?'kav':'aria'].rig.group.visible=true;
+  fpp.group.visible=camMode==='fpp';
+}
+function switchChar(){
+  const other=activeChar==='aria'?'kav':'aria';
+  chars[activeChar].pos.copy(player.pos);
+  activeChar=other;
+  const c=chars[activeChar];
+  player.pos.copy(c.pos);player.vy=0;
+  bodyRig=c.rig;
+  syncRigVisibility();
+  $('charName').textContent=c.name;
+  toast('Switched to '+c.name);
+  Sfx.ui();
+}
 const fpp=makeFPPArms();
 fpp.group.traverse(o=>{o.frustumCulled=false;});
 camera.add(fpp.group);
@@ -87,6 +110,7 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Tab')e.preventDefault();
   if(!started)return;
   if(e.code==='KeyV'&&!introRunning){toggleCam();}
+  if(e.code==='KeyQ'&&!introRunning&&!cine&&!dead&&!ended){switchChar();}
   if(e.code==='Escape'){setPaused(true);}
   if(e.code==='Enter'&&introRunning){skipIntro();}
   if(e.code==='KeyE'&&!introRunning)tryInteract();
@@ -113,8 +137,7 @@ document.addEventListener('mousemove',e=>{
 const CAM_ORDER=['tpp','tppfar','fpp'];
 function applyCam(m){
   camMode=m;
-  bodyRig.group.visible=camMode!=='fpp';
-  fpp.group.visible=camMode==='fpp';
+  syncRigVisibility();
   document.getElementById('crosshair').style.display=camMode==='fpp'?'block':'none';
   document.getElementById('camLabel').textContent=camMode==='fpp'?'FPP':(camMode==='tppfar'?'TPP FAR':'TPP');
   Sfx.ui();
@@ -361,7 +384,7 @@ function applySave(s){
   player.hp=clamp(s.hp||100,1,100);
   if(typeof s.px==='number'){player.pos.x=s.px;player.pos.z=s.pz;player.pos.y=terrainHeight(s.px,s.pz);}
   if(s.mode)camMode=s.mode==='fpp'?'fpp':'tpp';
-  bodyRig.group.visible=camMode==='tpp';fpp.group.visible=camMode==='fpp';
+  syncRigVisibility();
   $('camLabel').textContent=camMode==='tpp'?'TPP':'FPP';
   world.shards.forEach((sh,i)=>{if(player.shardsTaken[i]){sh.taken=true;sh.mesh.visible=false;}});
   if(player.mission>=0){
@@ -647,6 +670,11 @@ function updateNPCs(dt,t){
   drLin.setWalk(t*1.2,0.15);
   drLin.group.rotation.y=camMode==='tpp'?Math.atan2(player.pos.x-drLin.group.position.x,player.pos.z-drLin.group.position.z):drLin.group.rotation.y;
   drLin.marker.position.y=2.9+Math.sin(t*2.5)*0.2;
+  /* the soldier you are NOT controlling idles where you left him */
+  const partner=chars[activeChar==='aria'?'kav':'aria'].rig;
+  partner.setWalk(t*1.2,0.12);
+  partner.clearPose();
+  partner.group.rotation.y=Math.atan2(player.pos.x-partner.group.position.x,player.pos.z-partner.group.position.z);
 }
 
 function updateCreatures(dt,t){
