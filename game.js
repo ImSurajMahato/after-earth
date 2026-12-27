@@ -735,7 +735,16 @@ function updatePlayer(dt){
     }
     bodyRig.group.position.copy(player.pos);
     parachute.position.set(player.pos.x,player.pos.y,player.pos.z);
-    player.walkT+=dt*8;bodyRig.setWalk(player.walkT,0.5);
+    if(player.pos.y>70){
+      /* freefall: panic flail, like a person thrown from the sky */
+      player.flailT=(player.flailT||0)+dt;
+      bodyRig.flail(player.flailT);
+      bodyRig.group.rotation.z=Math.sin(player.flailT*3)*0.14;
+    }else{
+      if(player.flailT){player.flailT=0;bodyRig.stopFlail();}
+      bodyRig.group.rotation.z*= (1-Math.min(1,dt*6));
+      player.walkT+=dt*6;bodyRig.setWalk(player.walkT,0.3);
+    }
     return;
   }
   player.sprint=!!keys['ShiftLeft']&&player.energy>1;
