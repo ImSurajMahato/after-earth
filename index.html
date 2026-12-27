@@ -6,150 +6,184 @@
 <title>AFTER EARTH — The Lost Signal</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#05060f; font-family:'Segoe UI',system-ui,sans-serif; color:#e8f0ff; }
-  #scene { position:fixed; inset:0; display:block; cursor:crosshair; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#070214; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; color:#dfe7ff; }
+  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .glass { background:rgba(16,12,36,0.62); backdrop-filter:blur(14px); border:1px solid rgba(120,160,255,0.22); border-radius:14px; }
+  .accent { color:#29d7ff; }
+  .danger { color:#E11D48; }
 
-  /* ---------- shared glass style ---------- */
-  .glass { background:rgba(10,14,32,.55); border:1px solid rgba(120,160,255,.22);
-    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
-    border-radius:16px; box-shadow:0 8px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(160,200,255,.12); }
+  /* vignette + damage */
+  #vignette { position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 55%, rgba(4,2,12,0.55) 100%); z-index:3; }
+  #dmgVignette { position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 40%, rgba(225,29,72,0.5) 100%); opacity:0; transition:opacity .15s; z-index:4; }
 
-  .overlay { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    z-index:50; background:radial-gradient(1200px 700px at 50% 30%, rgba(40,30,90,.55), rgba(4,5,14,.94) 70%); }
-  .overlay.hide { opacity:0; pointer-events:none; transition:opacity .8s ease; }
-  .overlay { transition:opacity .8s ease; }
+  /* boot screen */
+  #boot { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    background:radial-gradient(ellipse at 50% 120%, rgba(80,40,160,0.35), transparent 60%), linear-gradient(#070214, #150a26); overflow-y:auto; padding:24px; }
+  #boot .kicker { letter-spacing:0.5em; font-size:11px; color:#7fb8e8; text-transform:uppercase; }
+  #boot h1 { font-size:min(11vw,84px); letter-spacing:0.18em; font-weight:800;
+    background:linear-gradient(120deg,#8fbcff,#29d7ff 45%,#b46bff); -webkit-background-clip:text; background-clip:text; color:transparent;
+    text-shadow:0 0 60px rgba(41,215,255,0.25); }
+  #boot .sub { color:#E11D48; letter-spacing:0.55em; font-size:min(3vw,15px); text-transform:uppercase; }
+  #boot .story { text-align:center; line-height:1.9; color:#aeb9e8; font-size:15px; max-width:520px; }
+  .btn { display:inline-block; padding:13px 38px; border-radius:999px; border:1px solid rgba(120,200,255,0.45); cursor:pointer; font-size:15px; letter-spacing:0.25em;
+    background:linear-gradient(120deg, rgba(41,215,255,0.14), rgba(180,107,255,0.14)); color:#eaf4ff; text-transform:uppercase; transition:all .2s; }
+  .btn:hover { background:linear-gradient(120deg, rgba(41,215,255,0.3), rgba(180,107,255,0.3)); box-shadow:0 0 26px rgba(41,215,255,0.25); transform:translateY(-1px); }
+  .btn.small { padding:8px 20px; font-size:12px; letter-spacing:0.12em; }
+  .btn.ghost { background:transparent; border-color:rgba(160,180,255,0.25); color:#aeb9e8; }
+  #authPanel { width:min(340px, 90vw); padding:18px; display:flex; flex-direction:column; gap:10px; }
+  #authPanel label { font-size:11px; letter-spacing:0.2em; color:#7fb8e8; text-transform:uppercase; }
+  #authPanel input { background:rgba(8,6,22,0.7); border:1px solid rgba(120,160,255,0.3); border-radius:8px; padding:10px 12px; color:#eaf4ff; font-size:14px; outline:none; }
+  #authPanel input:focus { border-color:#29d7ff; box-shadow:0 0 12px rgba(41,215,255,0.2); }
+  #authPanel .row { display:flex; gap:8px; }
+  #authMsg { font-size:12px; min-height:16px; }
+  #userBadge { position:fixed; top:14px; left:16px; z-index:15; font-size:11px; letter-spacing:0.15em; color:#7fb8e8; padding:6px 12px; display:none; }
+  #lbPanel { position:fixed; z-index:21; right:24px; top:50%; transform:translateY(-50%); width:280px; padding:16px; display:none; }
+  #lbPanel h3 { font-size:12px; letter-spacing:0.3em; color:#7fb8e8; margin-bottom:10px; text-transform:uppercase; }
+  .lbRow { display:flex; gap:8px; padding:5px 0; font-size:13px; border-bottom:1px solid rgba(120,160,255,0.1); }
+  .lbRow .rk { color:#29d7ff; width:22px; } .lbRow .nm { flex:1; color:#dfe7ff; } .lbRow .sc { color:#ffd166; }
+  .lbRow.dim { color:#8b93b8; }
+  .controls { display:flex; gap:22px; font-size:12px; color:#8b93b8; flex-wrap:wrap; justify-content:center; }
+  .controls b { color:#cfe6ff; margin-right:5px; }
 
-  /* ---------- intro ---------- */
-  #intro .kicker { letter-spacing:.55em; font-size:12px; color:#7fd7ff; text-transform:uppercase; margin-bottom:14px; }
-  #intro h1 { font-size:clamp(44px,9vw,96px); font-weight:800; letter-spacing:.14em;
-    background:linear-gradient(180deg,#dff1ff,#5f8dff 55%,#b06bff);
-    -webkit-background-clip:text; background-clip:text; color:transparent;
-    filter:drop-shadow(0 0 24px rgba(95,141,255,.35)); }
-  #intro .sub { margin-top:8px; letter-spacing:.42em; font-size:clamp(12px,2vw,18px); color:#ff5f87; text-transform:uppercase; }
-  #introLines { margin-top:34px; min-height:150px; text-align:center; font-size:clamp(14px,2vw,18px); color:#c9d8ff; line-height:1.9; }
-  #introLines div { opacity:0; animation:lineIn .9s ease forwards; }
-  @keyframes lineIn { from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:none;} }
-  #beginBtn { margin-top:36px; padding:16px 46px; font-size:15px; letter-spacing:.3em; text-transform:uppercase; cursor:pointer;
-    color:#eaf4ff; border:1px solid rgba(110,150,255,.5); border-radius:999px;
-    background:linear-gradient(135deg, rgba(59,130,246,.28), rgba(168,85,247,.22));
-    box-shadow:0 0 34px rgba(80,120,255,.35), inset 0 1px 0 rgba(200,220,255,.25); transition:all .25s ease; }
-  #beginBtn:hover { transform:translateY(-2px); box-shadow:0 0 54px rgba(110,150,255,.55), inset 0 1px 0 rgba(220,235,255,.35); }
-  #introControls { margin-top:30px; display:flex; gap:26px; font-size:12px; color:#8fa3c8; letter-spacing:.08em; }
-  #introControls b { color:#cfe0ff; font-weight:600; }
-  .mobileWarn { display:none; margin-top:18px; color:#ff5f87; font-size:13px; }
-  @media (pointer:coarse){ .mobileWarn{display:block;} #beginBtn{display:none;} }
+  /* intro */
+  #intro { position:fixed; inset:0; z-index:18; display:none; flex-direction:column; align-items:center; justify-content:center; background:rgba(4,2,12,0.55); }
+  .introLine { font-size:min(4.5vw,26px); letter-spacing:0.12em; color:#dfe7ff; text-align:center; text-shadow:0 0 24px rgba(41,215,255,0.35); }
 
-  /* ---------- HUD ---------- */
-  #hud { position:fixed; inset:0; pointer-events:none; z-index:20; opacity:0; transition:opacity 1.2s ease; }
-  #hud.on { opacity:1; }
-  .bars { position:absolute; top:22px; left:22px; display:flex; flex-direction:column; gap:10px; }
-  .bar { width:230px; padding:9px 12px 11px; }
-  .bar .lbl { display:flex; justify-content:space-between; font-size:10px; letter-spacing:.28em; color:#9db4dd; text-transform:uppercase; margin-bottom:6px; }
-  .bar .lbl span:last-child { color:#dfe9ff; letter-spacing:.06em; }
-  .track { height:6px; border-radius:99px; background:rgba(120,150,220,.14); overflow:hidden; }
-  .fill { height:100%; border-radius:99px; background:linear-gradient(90deg,#38e8ff,#5f8dff); transition:width .25s ease; box-shadow:0 0 12px rgba(90,160,255,.7); }
-  #enbar { background:linear-gradient(90deg,#ffd166,#ff8fa3); }
-  #hpbar { background:linear-gradient(90deg,#7dff9e,#38e8ff); }
-  .bar.danger .fill { background:linear-gradient(90deg,#ff2e63,#E11D48); }
-  .bar.danger { border-color:rgba(225,29,72,.55); animation:pulse 1s infinite; }
-  @keyframes pulse { 50% { box-shadow:0 0 26px rgba(225,29,72,.6);} }
+  /* letterbox + skip */
+  #lbTop,#lbBot { position:fixed; left:0; width:100%; height:0; background:#04020c; z-index:9; transition:height .5s; }
+  #lbTop { top:0; } #lbBot { bottom:0; }
+  #skipHint { position:fixed; bottom:10vh; right:24px; z-index:19; font-size:11px; letter-spacing:0.2em; color:#8b93b8; display:none; }
 
-  .objective { position:absolute; top:22px; right:22px; padding:12px 18px; text-align:right; }
-  .objective .lbl { font-size:10px; letter-spacing:.3em; color:#7fd7ff; text-transform:uppercase; }
-  .objective .name { margin-top:4px; font-size:14px; color:#eaf2ff; }
-  .objective .dist { margin-top:2px; font-size:22px; font-weight:700; color:#fff; text-shadow:0 0 14px rgba(110,150,255,.8); }
-  #arrowWrap { margin-top:8px; display:flex; justify-content:flex-end; }
-  #arrow { width:30px; height:30px; display:inline-block; filter:drop-shadow(0 0 6px rgba(120,180,255,.9)); transition:transform .1s linear; }
+  /* dialogue */
+  #dlg { position:fixed; left:50%; bottom:12vh; transform:translateX(-50%); width:min(680px,92vw); z-index:10; display:none; padding:16px 20px; cursor:pointer; }
+  #dlgWho { font-size:12px; letter-spacing:0.3em; color:#29d7ff; margin-bottom:6px; text-transform:uppercase; }
+  #dlgText { font-size:16px; line-height:1.55; color:#eaf4ff; }
+  #dlgNext { position:absolute; right:16px; bottom:10px; font-size:11px; color:#8b93b8; letter-spacing:0.15em; }
 
-  #crosshair { position:absolute; top:50%; left:50%; width:5px; height:5px; margin:-2.5px; border-radius:50%;
-    background:rgba(230,242,255,.9); box-shadow:0 0 10px rgba(160,200,255,.9); }
-  #hint { position:absolute; bottom:26px; left:50%; transform:translateX(-50%); font-size:12px; letter-spacing:.22em;
-    color:#8fa3c8; text-transform:uppercase; }
-  #toast { position:absolute; top:16%; left:50%; transform:translateX(-50%); padding:10px 26px; font-size:14px; letter-spacing:.18em;
-    color:#bff3ff; opacity:0; transition:opacity .4s ease; text-transform:uppercase; }
-  #toast.show { opacity:1; }
-  .vignette { position:fixed; inset:0; pointer-events:none; z-index:15; opacity:0; transition:opacity .6s ease;
-    background:radial-gradient(ellipse at center, transparent 42%, rgba(160,10,45,.55) 100%); }
+  /* HUD */
+  #hud { display:none; position:fixed; inset:0; pointer-events:none; z-index:8; }
+  #vitals { position:fixed; top:16px; left:16px; width:210px; padding:12px 14px; }
+  .vrow { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:10px; letter-spacing:0.18em; color:#9fb4d8; }
+  .vrow span { width:26px; }
+  .track { flex:1; height:7px; background:rgba(10,8,26,0.8); border-radius:99px; overflow:hidden; border:1px solid rgba(120,160,255,0.2); }
+  .fill { height:100%; width:100%; border-radius:99px; transition:width .25s; }
+  #barOx .fill { background:linear-gradient(90deg,#29d7ff,#7df3ff); }
+  #barEn .fill { background:linear-gradient(90deg,#ffd166,#ff9a5c); }
+  #barHp .fill { background:linear-gradient(90deg,#51e07a,#7df3ff); }
+  #statusRow { display:flex; gap:10px; margin-top:8px; font-size:11px; color:#8b93b8; }
+  #camLabel { color:#29d7ff; border:1px solid rgba(41,215,255,0.4); border-radius:6px; padding:1px 7px; }
+  #minimap { position:fixed; top:16px; right:16px; width:184px; height:184px; border-radius:14px; border:1px solid rgba(120,160,255,0.3); }
+  #banner { position:fixed; top:11vh; left:0; width:100%; text-align:center; font-size:min(4vw,30px); letter-spacing:0.3em; color:#eaf4ff;
+    text-shadow:0 0 30px rgba(41,215,255,0.5); opacity:0; transition:opacity .8s; text-transform:uppercase; }
+  #objective { position:fixed; top:calc(11vh + 42px); left:0; width:100%; text-align:center; font-size:14px; letter-spacing:0.1em; color:#ffd166; }
+  #crosshair { display:none; position:fixed; left:50%; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; z-index:8; }
+  #crosshair:before,#crosshair:after { content:''; position:absolute; background:rgba(233,244,255,0.9); }
+  #crosshair:before { left:6px; top:0; width:2px; height:14px; }
+  #crosshair:after { top:6px; left:0; height:2px; width:14px; }
+  #bottomRight { position:fixed; right:16px; bottom:16px; text-align:right; }
+  #ammoVal { font-size:22px; color:#cfe6ff; letter-spacing:0.1em; }
+  #ammoLbl,#scoreLbl { font-size:10px; letter-spacing:0.25em; color:#8b93b8; }
+  #scoreVal { font-size:16px; color:#ffd166; }
+  #prompt { display:none; position:fixed; left:50%; bottom:26vh; transform:translateX(-50%); padding:9px 20px; font-size:13px; letter-spacing:0.1em; color:#eaf4ff; z-index:8; }
+  #toasts { position:fixed; left:50%; bottom:20vh; transform:translateX(-50%); display:flex; flex-direction:column; gap:6px; align-items:center; z-index:11; pointer-events:none; }
+  .toast { padding:8px 18px; border-radius:99px; font-size:13px; color:#eaf4ff; transition:opacity .5s; }
+  .toast.danger { border-color:rgba(225,29,72,0.5); color:#ffb0c0; }
+  #dmgVignette { z-index:5; }
 
-  /* ---------- log modal ---------- */
-  #logModal { display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(3,4,12,.55); }
-  #logModal.on { display:flex; }
-  #logCard { width:min(560px,88vw); padding:34px 38px; }
-  #logTitle { font-size:12px; letter-spacing:.34em; color:#ff5f87; text-transform:uppercase; }
-  #logText { margin-top:18px; font-size:17px; line-height:1.75; color:#dce7ff; }
-  #logClose { margin-top:28px; padding:10px 30px; font-size:12px; letter-spacing:.26em; cursor:pointer; text-transform:uppercase;
-    color:#eaf4ff; border:1px solid rgba(110,150,255,.45); border-radius:999px; background:rgba(59,130,246,.16); }
-  #logClose:hover { background:rgba(59,130,246,.32); }
-
-  /* ---------- end / death ---------- */
-  .endTitle { font-size:clamp(34px,6vw,64px); font-weight:800; letter-spacing:.2em; text-transform:uppercase;
-    background:linear-gradient(180deg,#dff1ff,#5f8dff); -webkit-background-clip:text; background-clip:text; color:transparent; }
-  .endText { margin-top:22px; max-width:640px; text-align:center; font-size:16px; line-height:1.8; color:#c9d8ff; }
-  #endStats { margin-top:26px; display:flex; gap:30px; font-size:13px; letter-spacing:.2em; color:#7fd7ff; text-transform:uppercase; }
-  .btn2 { margin-top:36px; padding:14px 40px; font-size:13px; letter-spacing:.3em; text-transform:uppercase; cursor:pointer;
-    color:#eaf4ff; border:1px solid rgba(110,150,255,.5); border-radius:999px;
-    background:linear-gradient(135deg, rgba(59,130,246,.28), rgba(168,85,247,.22)); }
-  #death .endTitle { background:linear-gradient(180deg,#ffd9e2,#E11D48); -webkit-background-clip:text; background-clip:text; }
-  #pause p { margin-top:16px; letter-spacing:.3em; color:#8fa3c8; font-size:12px; text-transform:uppercase; }
+  /* overlays */
+  .overlay { position:fixed; inset:0; z-index:30; display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:rgba(4,2,14,0.82); }
+  .overlay h2 { letter-spacing:0.3em; font-size:26px; text-transform:uppercase; }
+  #end h2 { background:linear-gradient(120deg,#8fbcff,#b46bff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #death h2 { color:#E11D48; }
+  #endStats,#deathStats { color:#aeb9e8; font-size:15px; line-height:1.8; text-align:center; }
+  #pause .col { display:flex; flex-direction:column; gap:10px; width:260px; }
+  .dim { color:#8b93b8; }
 </style>
 </head>
 <body>
-<canvas id="scene"></canvas>
-<div class="vignette" id="vignette"></div>
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+<div id="dmgVignette"></div>
+<div id="lbTop"></div><div id="lbBot"></div>
+<div id="skipHint">ENTER — skip</div>
 
 <div id="hud">
-  <div class="bars">
-    <div class="bar glass" id="o2wrap"><div class="lbl"><span>Oxygen</span><span id="o2num">100</span></div><div class="track"><div class="fill" id="o2bar"></div></div></div>
-    <div class="bar glass"><div class="lbl"><span>Energy</span><span id="ennum">100</span></div><div class="track"><div class="fill" id="enbar"></div></div></div>
-    <div class="bar glass"><div class="lbl"><span>Vitals</span><span id="hpnum">100</span></div><div class="track"><div class="fill" id="hpbar"></div></div></div>
+  <div id="vitals" class="glass">
+    <div class="vrow"><span>OX</span><div class="track" id="barOx"><div class="fill"></div></div></div>
+    <div class="vrow"><span>EN</span><div class="track" id="barEn"><div class="fill"></div></div></div>
+    <div class="vrow"><span>HP</span><div class="track" id="barHp"><div class="fill"></div></div></div>
+    <div id="statusRow"><span id="camLabel">TPP</span><span id="meters">M1</span><span>DIST <b id="distVal">--</b></span></div>
   </div>
-  <div class="objective glass">
-    <div class="lbl">Objective</div>
-    <div class="name" id="objectiveText">Reach Relay Beacon 1</div>
-    <div class="dist"><span id="beaconDist">0</span></div>
-    <div id="arrowWrap"><svg id="arrow" viewBox="0 0 24 24" fill="none"><path d="M12 2 L19 20 L12 16 L5 20 Z" fill="#7fd7ff" stroke="#d9ecff" stroke-width="1"/></svg></div>
-  </div>
+  <canvas id="minimap" width="184" height="184"></canvas>
+  <div id="banner"></div>
+  <div id="objective"></div>
   <div id="crosshair"></div>
-  <div id="hint">Collect logs and oxygen cells — follow the arrow</div>
-  <div id="toast" class="glass"></div>
-</div>
-
-<div id="logModal">
-  <div id="logCard" class="glass">
-    <div id="logTitle"></div>
-    <div id="logText"></div>
-    <button id="logClose">Continue Mission</button>
+  <div id="bottomRight">
+    <div id="ammoLbl">PLASMA CELL</div><div id="ammoVal">12 / 12</div>
+    <div id="scoreLbl" style="margin-top:6px">SCORE</div><div id="scoreVal">0</div>
   </div>
+  <div id="prompt" class="glass"></div>
+  <div id="toasts"></div>
 </div>
 
-<div id="intro" class="overlay">
+<div id="dlg" class="glass"><div id="dlgWho"></div><div id="dlgText"></div><div id="dlgNext">click / wait</div></div>
+
+<div id="boot">
   <div class="kicker">Kepler-9 Reconnaissance</div>
   <h1>AFTER EARTH</h1>
   <div class="sub">The Lost Signal</div>
-  <div id="introLines"></div>
-  <button id="beginBtn">Begin Mission</button>
-  <div id="introControls">
-    <span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump</span><span><b>Esc</b> pause</span>
+  <div class="story">
+    Year 2189. Earth is silent. Colony Kepler-9 went dark 47 days ago.<br>
+    You are Recon Officer <span class="accent">ARIA-7</span>, with your AI unit <span class="accent">OM-8</span>.<br>
+    Find the signal. Survive the Shades. Save whoever is left.
   </div>
-  <div class="mobileWarn">This mission needs a keyboard and mouse. Open on a PC.</div>
+  <button id="btnBegin" class="btn">Begin Mission</button>
+  <div id="authPanel" class="glass">
+    <label>Pilot ID</label><input id="authUser" placeholder="e.g. aria_7" maxlength="16" autocomplete="off">
+    <label>Passcode</label><input id="authPass" type="password" placeholder="6+ characters">
+    <div class="row">
+      <button id="btnLogin" class="btn small">Sign In</button>
+      <button id="btnRegister" class="btn small">Create Pilot</button>
+      <button id="btnGuest" class="btn small ghost">Guest</button>
+    </div>
+    <div id="authMsg" class="dim">Sign in to save progress and climb the leaderboard.</div>
+  </div>
+  <div id="lbPanel" class="glass" style="position:static;transform:none;width:min(300px,90vw)">
+    <h3>Top Pilots (Tab)</h3>
+    <div id="lbList"><div class="lbRow dim">Loading...</div></div>
+  </div>
+  <div class="controls">
+    <span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span>
+    <span><b>Space</b> jump</span><span><b>Click</b> fire</span><span><b>RMB</b> aim</span>
+    <span><b>V</b> TPP / FPP</span><span><b>E</b> interact</span><span><b>Tab</b> ranks</span><span><b>Esc</b> pause</span>
+  </div>
 </div>
 
-<div id="pause" class="overlay hide"><div class="glass" style="padding:40px 60px;text-align:center;">
-  <div class="endTitle" style="font-size:30px;">Paused</div><p>Click to resume</p>
-</div></div>
+<div id="userBadge" class="glass"></div>
+<div id="intro"></div>
 
-<div id="death" class="overlay hide">
-  <div class="endTitle">Signal Lost</div>
-  <div class="endText">Vitals flatlined on the surface of Kepler-9. The signal is still calling for someone else.</div>
-  <button class="btn2" onclick="location.reload()">Retry Mission</button>
+<div id="pause" class="overlay">
+  <h2>Paused</h2>
+  <div class="col">
+    <button id="btnResume" class="btn">Resume</button>
+    <button id="btnCam" class="btn ghost">Switch TPP / FPP</button>
+    <button id="btnQual" class="btn ghost">Quality: HIGH</button>
+    <button id="btnSaveNow" class="btn ghost">Save Now</button>
+    <button id="btnLogout" class="btn ghost">Sign Out</button>
+  </div>
 </div>
 
-<div id="end" class="overlay hide">
-  <div class="kicker" style="letter-spacing:.5em;font-size:12px;color:#7fd7ff;text-transform:uppercase;">Transmission Decoded</div>
-  <div class="endTitle">You Were The Signal</div>
-  <div class="endText" id="endText">The beacon was never calling for help. It was a filter — a four-billion-year-old machine beneath Kepler-9, listening for a mind strong enough to answer. The colony did not vanish. It was chosen. And tonight, so were you.</div>
+<div id="death" class="overlay">
+  <h2>Suit Flatlined</h2>
+  <div id="deathStats">The dust took you. OM-8 dragged the suit back to the drop zone.</div>
+  <button id="btnRespawn" class="btn">Redeploy</button>
+</div>
+
+<div id="end" class="overlay">
+  <h2>Mission Complete</h2>
   <div id="endStats"></div>
-  <button class="btn2" onclick="location.reload()">Return to Orbit</button>
+  <div id="lbPanel2" class="glass" style="width:min(300px,90vw);padding:12px"><h3 style="font-size:12px;letter-spacing:.3em;color:#7fb8e8;margin-bottom:8px">FINAL RANKINGS</h3><div id="lbList2" class="dim">Loading...</div></div>
+  <button id="btnAgain" class="btn">Fly Again</button>
 </div>
 
 <script type="module" src="./game.js"></script>
