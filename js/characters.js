@@ -1,3 +1,6 @@
+import * as THREE from '../lib/three.module.js';
+import {glowTexture} from './util.js';
+
 /* v7 REALISTIC SOLDIER: human proportions, face with eyes/nose/mouth, hair,
    tactical jacket + armor plates + glowing back core. Same rig API as before,
    plus rig.flail(t) panic animation for the airship freefall. */
