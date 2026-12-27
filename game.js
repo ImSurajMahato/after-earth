@@ -9,6 +9,7 @@ import {api} from './js/net.js';
 /* ================= boot ================= */
 const canvas=document.getElementById('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.28;
 let quality='high';
 function applyQuality(){
   const pr=Math.min(window.devicePixelRatio||1,quality==='high'?1.5:1);
@@ -31,8 +32,9 @@ const rng=mulberry32(9999);
 const player={
   pos:new THREE.Vector3(0,0,260),vy:0,onGround:true,
   yaw:Math.PI,hp:100,energy:100,oxygen:100,ammo:12,ammoT:0,
-  score:0,kills:0,mission:-1,shardsTaken:[false,false,false],moving:false,sprint:false,speedF:0,walkT:0
+  score:0,kills:0,huntKills:0,mission:-1,shardsTaken:[false,false,false],moving:false,sprint:false,speedF:0,walkT:0
 };
+player.maxHp=100;
 let camMode='tpp',camYaw=0,camPitch=-0.06,aiming=false;
 let paused=false,started=false,introRunning=false,dead=false,ended=false;
 let holdE=0,holdTarget=null;
@@ -47,6 +49,23 @@ kavRig.group.position.set(0,0,-108);kavRig.group.rotation.y=Math.PI;
 scene.add(kavRig.group);
 const chars={aria:{rig:bodyRig,name:'ARIA-7',pos:new THREE.Vector3(0,0,260)},kav:{rig:kavRig,name:'KAV-9',pos:new THREE.Vector3(0,0,-108)}};
 let activeChar='aria';
+/* character select: 4 original contest-safe operatives, saved in localStorage */
+const CHARS_META={
+  volt:{name:'VOLT-9',suit:0x35e0ff,dark:0x0e2a33,visor:0xbdfaff,perk:{speed:1.22,maxHp:100,dmg:1,stealth:1}},
+  titan:{name:'TITAN-3',suit:0xff8a3c,dark:0x2a1408,visor:0xffd166,perk:{speed:0.95,maxHp:150,dmg:1.3,stealth:1}},
+  nova:{name:'NOVA-1',suit:0xb06cff,dark:0x1c0f33,visor:0xe0c9ff,perk:{speed:1.05,maxHp:110,dmg:2,stealth:1}},
+  ghost:{name:'GHOST-5',suit:0x49e08c,dark:0x0c2a18,visor:0xbfffd9,perk:{speed:1.08,maxHp:100,dmg:1.2,stealth:0.5}}
+};
+const PERK={speed:1,maxHp:100,dmg:1,stealth:1};
+function applyChar(key){
+  const c=CHARS_META[key]||CHARS_META.volt;
+  PERK.speed=c.perk.speed;PERK.maxHp=c.perk.maxHp;PERK.dmg=c.perk.dmg;PERK.stealth=c.perk.stealth;
+  bodyRig.setSuit({suit:c.suit,dark:c.dark,visor:c.visor});
+  chars.aria.name=c.name;
+  player.maxHp=PERK.maxHp;
+  if(!started)player.hp=PERK.maxHp;
+  $('charName').textContent=activeChar==='aria'?c.name:'KAV-9';
+}
 function syncRigVisibility(){
   bodyRig.group.visible=camMode!=='fpp';
   chars[activeChar==='aria'?'kav':'aria'].rig.group.visible=true;
@@ -175,7 +194,7 @@ function shoot(){
   const tm=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.06,1.6),new THREE.MeshBasicMaterial({color:0x9ff3ff}));
   tm.position.copy(t.pos);tm.lookAt(t.pos.clone().add(dir));scene.add(tm);t.mesh=tm;bullets.push(t);
   /* hit test: angle between cam forward and creature dir */
-  const fwd=dir;
+  const fwd=dir;let hitF=false;
   for(const c of creatures){
     if(c.dead)continue;
     const to=c.group.position.clone().add(new THREE.Vector3(0,1.2,0)).sub(origin);
@@ -183,9 +202,23 @@ function shoot(){
     if(dist>90)continue;
     const ang=fwd.angleTo(to.normalize());
     if(ang<(aiming?0.05:0.09)+0.6/dist){
-      c.hp--;Sfx.hit();
+      c.hp-=PERK.dmg;Sfx.hit();
       c.flashT=0.12;
       if(c.hp<=0){killCreature(c);}
+      hitF=true;
+      break;
+    }
+  }
+  if(!hitF)for(const b of bots){
+    if(b.dead)continue;
+    const to=b.group.position.clone().add(new THREE.Vector3(0,1.2,0)).sub(origin);
+    const dist=to.length();
+    if(dist>90)continue;
+    const ang=fwd.angleTo(to.normalize());
+    if(ang<(aiming?0.05:0.09)+0.6/dist){
+      b.hp-=PERK.dmg;Sfx.hit();
+      b.flashT=0.12;
+      if(b.hp<=0)killBot(b);
       break;
     }
   }
@@ -195,6 +228,95 @@ function killCreature(c){
   player.kills++;player.score+=50;
   toast('Shade down +50');
   c.deathT=0.8;
+}
+
+/* ===== Ravager patrol bots: PUBG-style enemies ===== */
+const bots=[];const botShots=[];
+function spawnBot(){
+  const b=makeBot();
+  let x,z,tries=0;
+  do{x=(Math.random()*2-1)*200;z=-40+(Math.random()*2-1)*170;tries++;}
+  while(tries<25&&Math.hypot(x-player.pos.x,z-player.pos.z)<55);
+  b.group.position.set(x,terrainHeight(x,z),z);
+  b.wp={x:(Math.random()*2-1)*200,z:-40+(Math.random()*2-1)*170};
+  b.shootCd=1+Math.random()*2;b.t=Math.random()*10;b.state='patrol';
+  scene.add(b.group);bots.push(b);
+}
+function spawnBots(n){for(let i=0;i<n;i++)spawnBot();}
+function killBot(b){
+  b.dead=true;Sfx.kill();
+  player.kills++;player.score+=50;
+  toast('Ravager down +50');
+  b.deathT=0.8;
+  const m=currentMission();
+  if(m&&m.type==='hunt')player.huntKills++;
+}
+function updateBots(dt){
+  for(const b of bots){
+    if(b.dead){
+      if(b.deathT!==undefined){
+        b.deathT-=dt;
+        b.group.scale.multiplyScalar(1-dt*2.2);
+        b.group.rotation.x+=dt*2;
+        if(b.deathT<=0){b.group.visible=false;b.gone=true;}
+      }
+      continue;
+    }
+    b.t+=dt;
+    const toP=player.pos.clone().sub(b.group.position);toP.y=0;
+    const d=toP.length();
+    const aggro=38*PERK.stealth;
+    let mv=null,spd=0;
+    if(d<aggro){
+      b.state='chase';toP.normalize();mv=toP;spd=4.6;
+    }else{
+      const toW=new THREE.Vector3(b.wp.x-b.group.position.x,0,b.wp.z-b.group.position.z);
+      if(toW.length()<3)b.wp={x:(Math.random()*2-1)*200,z:-40+(Math.random()*2-1)*170};
+      else{toW.normalize();mv=toW;spd=2.4;}
+    }
+    if(mv){
+      const nx=b.group.position.x+mv.x*spd*dt,nz=b.group.position.z+mv.z*spd*dt;
+      const [cx,cz]=collide(nx,nz);
+      b.group.position.x=cx;b.group.position.z=cz;
+      b.group.position.y=terrainHeight(cx,cz);
+      b.group.rotation.y=Math.atan2(mv.x,mv.z);
+      b.setWalk(b.t*7,spd>3?1.2:0.8);
+      if(!(b.state==='chase'&&d<24))b.clearPose();
+    }
+    b.shootCd-=dt;
+    if(b.state==='chase'&&d<24*PERK.stealth&&b.shootCd<=0){
+      b.shootCd=1.5+Math.random()*0.8;
+      b.aimPose();
+      const dir=new THREE.Vector3(player.pos.x-b.group.position.x,(player.pos.y+1.2)-(b.group.position.y+1.5),player.pos.z-b.group.position.z).normalize();
+      const s={pos:b.group.position.clone().add(new THREE.Vector3(0,1.5,0)).add(dir.clone().multiplyScalar(0.8)),dir,life:2.2};
+      const sm=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,6),new THREE.MeshBasicMaterial({color:0xff2d55}));
+      sm.position.copy(s.pos);scene.add(sm);s.mesh=sm;botShots.push(s);
+      Sfx.tone(220,0.12,'sawtooth',0.12);
+    }
+    if(b.flashT!==undefined&&b.flashT>0){b.flashT-=dt;}
+  }
+  /* dead bots respawn elsewhere: the colony keeps fighting back */
+  for(let i=bots.length-1;i>=0;i--){
+    if(bots[i].gone){
+      if(bots[i].respawnT===undefined)bots[i].respawnT=18+Math.random()*10;
+      bots[i].respawnT-=dt;
+      if(bots[i].respawnT<=0){bots.splice(i,1);spawnBot();}
+    }
+  }
+  /* enemy plasma bolts */
+  for(let i=botShots.length-1;i>=0;i--){
+    const s=botShots[i];s.life-=dt;
+    s.pos.add(s.dir.clone().multiplyScalar(16*dt));s.mesh.position.copy(s.pos);
+    const dp=s.pos.distanceTo(new THREE.Vector3(player.pos.x,player.pos.y+1.2,player.pos.z));
+    if(dp<1.4){
+      player.hp=clamp(player.hp-7,0,player.maxHp);
+      Sfx.hurt();
+      const v=document.getElementById('dmgVignette');v.style.opacity='0.85';
+      setTimeout(()=>{v.style.opacity='0';},220);
+      scene.remove(s.mesh);botShots.splice(i,1);continue;
+    }
+    if(s.life<=0){scene.remove(s.mesh);botShots.splice(i,1);}
+  }
 }
 
 /* ================= dialogue + cinematic ================= */
@@ -291,6 +413,7 @@ function missionCineCenter(m){
   if(m.type==='defend')return new THREE.Vector3(world.generator.x,3,world.generator.z);
   if(m.type==='upload')return new THREE.Vector3(0,8,-200);
   if(m.type==='final')return new THREE.Vector3(0,6,-285);
+  if(m.type==='extr')return new THREE.Vector3(60,6,-240);
   return player.pos.clone().add(new THREE.Vector3(0,4,-10));
 }
 function completeMission(){
@@ -309,6 +432,8 @@ function missionTarget(){
   if(m.type==='talk')return new THREE.Vector3(world.drlin.x,0,world.drlin.z);
   if(m.type==='defend')return new THREE.Vector3(world.generator.x,0,world.generator.z);
   if(m.type==='upload')return new THREE.Vector3(0,0,-197);
+  if(m.type==='extr')return new THREE.Vector3(m.target.x,0,m.target.z);
+  if(m.type==='hunt'){let best=null,bd=1e9;for(const b of bots){if(b.dead)continue;const d=Math.hypot(b.group.position.x-player.pos.x,b.group.position.z-player.pos.z);if(d<bd){bd=d;best=b.group.position;}}return best;}
   if(m.type==='final')return new THREE.Vector3(0,0,-285);
   if(m.type==='collect'){
     const s=world.shards.find(s=>!s.taken);
@@ -426,6 +551,7 @@ function drawMinimap(){
   world.shards.forEach(s=>{if(!s.taken){const p=W2M(s.x,s.z);mmx.fillStyle='#7df3ff';mmx.fillRect(p[0]-2,p[1]-2,4,4);}});
   for(const c of creatures){if(c.dead)continue;const p=W2M(c.group.position.x,c.group.position.z);mmx.fillStyle='#ff2d55';mmx.beginPath();mmx.arc(p[0],p[1],2.5,0,7);mmx.fill();}
   for(const s of survivors){const p=W2M(s.group.position.x,s.group.position.z);mmx.fillStyle='#9fe8b0';mmx.fillRect(p[0]-1.5,p[1]-1.5,3,3);}
+  for(const b of bots){if(b.dead)continue;const p=W2M(b.group.position.x,b.group.position.z);mmx.fillStyle='#ff4d4d';mmx.beginPath();mmx.arc(p[0],p[1],2.5,0,7);mmx.fill();}
   const tgt=missionTarget();
   if(tgt){
     let p=W2M(tgt.x,tgt.z);const d=Math.hypot(p[0],p[1]);const lim=S/2-14;
@@ -461,7 +587,7 @@ function die(){
 }
 $('btnRespawn').addEventListener('click',()=>{
   dead=false;$('death').style.display='none';
-  player.hp=100;player.oxygen=100;player.energy=100;
+  player.hp=player.maxHp;player.oxygen=100;player.energy=100;
   player.pos.set(0,0,260);player.vy=0;
   for(const c of creatures){if(!c.dead){c.dead=true;c.group.visible=false;}}
   toast('Systems rebooted at drop zone. Get back out there.');
@@ -527,7 +653,7 @@ function updatePlayer(dt){
   const strIn=(keys['KeyD']?1:0)-(keys['KeyA']?1:0);
   player.sprint=!!keys['ShiftLeft']&&player.energy>1;
   player.crouch=!!keys['KeyC'];
-  const speed=player.sprint?10.5:(player.crouch?3.2:6);
+  const speed=(player.sprint?10.5:(player.crouch?3.2:6))*PERK.speed;
   let vx=0,vz=0;
   if(fwdIn||strIn){
     const s=Math.sin(camYaw),c=Math.cos(camYaw);
@@ -691,7 +817,7 @@ function updateCreatures(dt,t){
     c.t+=dt;
     const toP=player.pos.clone().sub(c.group.position);toP.y=0;
     const d=toP.length();
-    if(d<70){
+    if(d<70*PERK.stealth){
       toP.normalize();
       const sp=7.2;
       const nx=c.group.position.x+toP.x*sp*dt,nz=c.group.position.z+toP.z*sp*dt;
@@ -759,6 +885,13 @@ function updateMissions(dt){
   }else if(m.type==='final'){
     const d=Math.hypot(player.pos.x-m.target.x,player.pos.z-m.target.z);
     if(d<m.target.r)completeMission();
+  }else if(m.type==='hunt'){
+    const left=8-player.huntKills;
+    setObjective(left>0?'Eliminate the Ravager patrols ('+left+'/8 left)':'Patrols cleared');
+    if(left<=0)completeMission();
+  }else if(m.type==='extr'){
+    const d=Math.hypot(player.pos.x-m.target.x,player.pos.z-m.target.z);
+    if(d<m.target.r)completeMission();
   }
   /* generic prompt for talk/generator */
   if(m.type!=='upload'){
@@ -769,7 +902,7 @@ function updateMissions(dt){
 
 /* ================= HUD update ================= */
 function updateHUD(dt){
-  bar('barOx',player.oxygen);bar('barEn',player.energy);bar('barHp',player.hp);
+  bar('barOx',player.oxygen);bar('barEn',player.energy);bar('barHp',player.hp/player.maxHp*100);
   $('ammoVal').textContent=player.ammo+' / 12';
   $('scoreVal').textContent=player.score;
   $('meters').textContent='M'+(player.mission+1>0?player.mission+1:'-');
@@ -826,6 +959,21 @@ $('btnBegin').addEventListener('click',()=>{
   playIntro();
 });
 
+/* character select wiring */
+const savedChar=localStorage.getItem('ae_char')||'volt';
+document.querySelectorAll('.charCard').forEach(el=>{
+  if(el.dataset.char===savedChar)el.classList.add('on');
+  el.addEventListener('click',()=>{
+    document.querySelectorAll('.charCard').forEach(x=>x.classList.remove('on'));
+    el.classList.add('on');
+    localStorage.setItem('ae_char',el.dataset.char);
+    applyChar(el.dataset.char);
+    Sfx.ui();
+  });
+});
+applyChar(savedChar);
+spawnBots(12);
+
 /* ================= loop ================= */
 function tick(){
   requestAnimationFrame(tick);
@@ -837,6 +985,7 @@ function tick(){
       updateMissions(dt);
     }
     updateCreatures(dt,t);
+    updateBots(dt);
     updateNPCs(dt,t);
     updateWorldFX(dt,t);
     updateHUD(dt);

@@ -93,9 +93,9 @@ export function buildWorld(scene){
   world.auroras=auroras;
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0x9a8aff,0x33204d,1.0));
-  const sun=new THREE.DirectionalLight(0xff9a5c,0.95);sun.position.set(-160,120,80);scene.add(sun);
-  const fill=new THREE.DirectionalLight(0x4dc8ff,0.3);fill.position.set(120,80,-140);scene.add(fill);
+  scene.add(new THREE.HemisphereLight(0x9a8aff,0x33204d,1.18));
+  const sun=new THREE.DirectionalLight(0xff9a5c,1.08);sun.position.set(-160,120,80);scene.add(sun);
+  const fill=new THREE.DirectionalLight(0x4dc8ff,0.42);fill.position.set(120,80,-140);scene.add(fill);
   scene.fog=new THREE.FogExp2(0x1a0f2e,0.0015);
 
   /* ---------- terrain (textured, colourful) ---------- */
@@ -392,5 +392,45 @@ export function buildWorld(scene){
   scene.add(dust);
   world.dust=dust;
 
-  return world;
+    /* ---------- surface detail: rocks, tufts, extraction pad ---------- */
+  {
+    const detail=new THREE.Group();
+    const rockMat=new THREE.MeshStandardMaterial({color:0x6b5f8a,roughness:0.95,metalness:0.05});
+    const rockGeo=new THREE.DodecahedronGeometry(1,0);
+    for(let i=0;i<90;i++){
+      const x=(Math.random()*2-1)*430,z=(Math.random()*2-1)*430;
+      if(Math.abs(x)<240&&z>-260&&z<245)continue;
+      const r=new THREE.Mesh(rockGeo,rockMat);
+      const s=0.35+Math.random()*1.5;
+      r.scale.set(s,s*(0.6+Math.random()*0.5),s);
+      r.position.set(x,terrainHeight(x,z)+s*0.25,z);
+      r.rotation.y=Math.random()*7;r.rotation.x=(Math.random()-0.5)*0.6;
+      detail.add(r);
+    }
+    const grassMat=new THREE.MeshStandardMaterial({color:0x3e7d6e,roughness:0.9});
+    const grassGeo=new THREE.ConeGeometry(0.09,0.55,5);
+    for(let i=0;i<260;i++){
+      const x=(Math.random()*2-1)*460,z=(Math.random()*2-1)*460;
+      if(Math.abs(x)<242&&z>-262&&z<247)continue;
+      const tuft=new THREE.Mesh(grassGeo,grassMat);
+      tuft.position.set(x,terrainHeight(x,z)+0.18,z);
+      tuft.rotation.z=(Math.random()-0.5)*0.5;tuft.rotation.x=(Math.random()-0.5)*0.5;
+      tuft.scale.setScalar(0.7+Math.random()*0.9);
+      detail.add(tuft);
+    }
+    scene.add(detail);
+  }
+  /* extraction pad: the final mission LZ */
+  {
+    const py=terrainHeight(60,-240);
+    const pad=new THREE.Mesh(new THREE.CylinderGeometry(9,9,0.3,28),new THREE.MeshStandardMaterial({color:0x24304a,roughness:0.5,metalness:0.4}));
+    pad.position.set(60,py+0.15,-240);scene.add(pad);
+    const lzRing=new THREE.Mesh(new THREE.TorusGeometry(7.4,0.35,8,40),new THREE.MeshBasicMaterial({color:0x7df3ff}));
+    lzRing.rotation.x=Math.PI/2;lzRing.position.set(60,py+0.4,-240);scene.add(lzRing);
+    const pillar=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,6,8),new THREE.MeshStandardMaterial({color:0x2a3550,metalness:0.6,roughness:0.3}));
+    pillar.position.set(66,py+3,-246);scene.add(pillar);
+    const beacon=new THREE.Mesh(new THREE.SphereGeometry(0.35,10,8),new THREE.MeshBasicMaterial({color:0x7df3ff}));
+    beacon.position.set(66,py+6.2,-246);scene.add(beacon);
+  }
+return world;
 }

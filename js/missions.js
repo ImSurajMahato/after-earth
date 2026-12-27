@@ -1,10 +1,10 @@
-/* AFTER EARTH story: 6 missions, cinematic dialogues */
+/* AFTER EARTH story: 8 missions, cinematic dialogues */
 export const STORY=[
   { id:0, type:'goto', title:'SIGNAL IN THE DUST',
     objective:'Reach Relay Beacon 1 in the central plaza',
     target:{x:0,z:-120,r:9},
     lines:[
-      {who:'CMDR VEGA',text:'ARIA-7, do you copy? Your drop pod landed two klicks south of Colony Kepler-9.'},
+      {who:'CMDR VEGA',text:'Recon team, do you copy? Your drop pod landed two klicks south of Colony Kepler-9.'},
       {who:'CMDR VEGA',text:'Forty-seven days of silence. No distress call, no power readings. Nothing.'},
       {who:'OM-8',text:'Correction, Commander: one signal. Very faint. Very weird. I like it already.'},
       {who:'CMDR VEGA',text:'Get to Relay Beacon 1 in the central plaza and boost the relay. We need eyes on this colony.'},
@@ -35,7 +35,7 @@ export const STORY=[
     objective:'Find the survivor at the west habitat dome',
     target:{x:-90,z:28,r:6},
     lines:[
-      {who:'CMDR VEGA',text:'Wait... the shard map is pulsing. ARIA, there is a living heat signature inside the west dome.'},
+      {who:'CMDR VEGA',text:'Wait... the shard map is pulsing. Team, there is a living heat signature inside the west dome.'},
       {who:'OM-8',text:'A survivor! Forty-seven days alone in the dark. Talk about a bad roommate situation.'},
       {who:'CMDR VEGA',text:'Approach carefully. If the colony went dark in seconds, whoever is still breathing knows why.'}
     ],
@@ -55,9 +55,23 @@ export const STORY=[
     ],
     debrief:[
       {who:'DR. LIN',text:'Grid is up! I am seeing activity under the relay tower... something is transmitting from below.'},
-      {who:'CMDR VEGA',text:'That is our signal source. ARIA, get to the tower. End this.'}
+      {who:'CMDR VEGA',text:'That is our signal source. Get to the tower. End this.'}
     ]},
-  { id:4, type:'upload', title:'THE TOWER',
+  { id:4, type:'hunt', title:'STREET SWEEP',
+    objective:'Eliminate the Ravager patrols (0/8)',
+    target:null,
+    lines:[
+      {who:'CMDR VEGA',text:'The signal woke something up, team. Ravager machines are patrolling the streets out there.'},
+      {who:'DR. LIN',text:'They were colony security. Someone rewrote their orders: shoot anyone still breathing.'},
+      {who:'OM-8',text:'So it is a straight street war now. Eight confirmed patrols. Clear them out, chief.'},
+      {who:'CMDR VEGA',text:'Watch the red optics. They hunt in packs. Use the buildings, pick them off one by one.'}
+    ],
+    pickupLines:[],
+    debrief:[
+      {who:'OM-8',text:'Streets are quiet again. Eight wrecks, zero scratches on my favorite humans.'},
+      {who:'CMDR VEGA',text:'Their wrecked cores kept broadcasting one word on loop: TOWER. That is where it ends.'}
+    ]},
+  { id:5, type:'upload', title:'THE TOWER',
     objective:'Upload the counter-signal at the relay tower base',
     target:{x:0,z:-197,r:6},
     lines:[
@@ -67,18 +81,29 @@ export const STORY=[
     ],
     debrief:[
       {who:'DR. LIN',text:'Counter-signal is live. The light... everyone the light took, they are walking OUT of it.'},
-      {who:'CMDR VEGA',text:'Kepler-9 is answering. Forty-seven days of silence... broken. Get to the final beacon, ARIA.'}
+      {who:'CMDR VEGA',text:'Kepler-9 is answering. Forty-seven days of silence... broken. One beacon left.'}
     ]},
-  { id:5, type:'final', title:'HOMECOMING',
+  { id:6, type:'final', title:'HOMECOMING',
     objective:'Reach the final beacon south of the colony',
     target:{x:0,z:-285,r:9},
     lines:[
-      {who:'CMDR VEGA',text:'One more beacon between you and the extraction ship. Move, ARIA.'},
+      {who:'CMDR VEGA',text:'One more beacon between you and the extraction ship. Move, team.'},
       {who:'OM-8',text:'Forty-seven days of dark, and today the whole sky is turning on. Walk tall, chief.'}
     ],
     debrief:[
-      {who:'DR. LIN',text:'Grid stable. People breathing. Kepler-9 lives again.'},
-      {who:'CMDR VEGA',text:'Recon Officer ARIA-7... colony restored. Welcome home.'},
-      {who:'OM-8',text:'Best. Duty shift. EVER.'}
+      {who:'DR. LIN',text:'Grid stable. People breathing. And I found the old evacuation manifest... the south-east pad is still spaceworthy.'},
+      {who:'CMDR VEGA',text:'Then we finish this. Get to the pad and call the ship home.'}
+    ]},
+  { id:7, type:'extr', title:'THE EXTRACTION',
+    objective:'Reach the evacuation pad and call the ship',
+    target:{x:60,z:-240,r:8},
+    lines:[
+      {who:'CMDR VEGA',text:'The pad is lit, team. The ship answers the counter-signal. Everyone is waiting to go home.'},
+      {who:'OM-8',text:'Last walk, chief. Make it a good one.'}
+    ],
+    debrief:[
+      {who:'DR. LIN',text:'Ship is down. Doors open. Seventy-one souls boarding, and every one of them because of you two.'},
+      {who:'CMDR VEGA',text:'Colony Kepler-9: restored. Recon team: legendary. Mission complete.'},
+      {who:'OM-8',text:'Best. Campaign. EVER.'}
     ]}
 ];

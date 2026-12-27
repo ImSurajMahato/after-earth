@@ -138,6 +138,10 @@ const server = http.createServer(async (req, res) => {
     if (limited(ip)) return sendJSON(res, 429, { error: 'slow down' });
     const route = url.pathname.slice(5);
 
+    if (route === 'dbinfo' && req.method === 'GET') {
+      return sendJSON(res, 200, { ok: true, db: pool ? 'postgres' : 'json' });
+    }
+
     if (route === 'register' && req.method === 'POST') {
       return readBody(req, async (err, b) => {
         if (err) return sendJSON(res, 400, { error: 'bad json' });

@@ -25,6 +25,15 @@
     text-shadow:0 0 60px rgba(41,215,255,0.25); }
   #boot .sub { color:#E11D48; letter-spacing:0.55em; font-size:min(3vw,15px); text-transform:uppercase; }
   #boot .story { text-align:center; line-height:1.9; color:#aeb9e8; font-size:15px; max-width:520px; }
+  #charSel{width:min(600px,94vw);text-align:center}
+  #charSel .charTitle{letter-spacing:.35em;font-size:11px;color:#7fb8e8;margin-bottom:8px}
+  #charSel .charRow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .charCard{cursor:pointer;flex:1 1 122px;max-width:136px;padding:10px 8px;border:1px solid rgba(127,184,232,.25);border-radius:14px;background:rgba(16,20,44,.55);transition:.18s}
+  .charCard b{display:block;font-size:14px;color:var(--c);letter-spacing:.08em}
+  .charCard span{display:block;font-size:10px;color:#aeb9e8;letter-spacing:.25em;margin:4px 0}
+  .charCard small{display:block;font-size:10px;color:#7f8ab8}
+  .charCard:hover{transform:translateY(-2px);border-color:var(--c)}
+  .charCard.on{border-color:var(--c);box-shadow:0 0 18px -4px var(--c);background:rgba(28,36,74,.75)}
   .btn { display:inline-block; padding:13px 38px; border-radius:999px; border:1px solid rgba(120,200,255,0.45); cursor:pointer; font-size:15px; letter-spacing:0.25em;
     background:linear-gradient(120deg, rgba(41,215,255,0.14), rgba(180,107,255,0.14)); color:#eaf4ff; text-transform:uppercase; transition:all .2s; }
   .btn:hover { background:linear-gradient(120deg, rgba(41,215,255,0.3), rgba(180,107,255,0.3)); box-shadow:0 0 26px rgba(41,215,255,0.25); transform:translateY(-1px); }
@@ -154,6 +163,16 @@
     Year 2189. Earth is silent. Colony Kepler-9 went dark 47 days ago.<br>
     You are Recon Officer <span class="accent">ARIA-7</span>, with your AI unit <span class="accent">OM-8</span>.<br>
     Find the signal. Survive the Shades. Save whoever is left.
+  </div>
+  <div id="charSel">
+    <div class="charTitle">CHOOSE YOUR OPERATIVE</div>
+    <div class="charRow">
+      <div class="charCard" data-char="volt" style="--c:#35e0ff"><b>VOLT-9</b><span>SPEEDSTER</span><small>+22% move speed</small></div>
+      <div class="charCard" data-char="titan" style="--c:#ff8a3c"><b>TITAN-3</b><span>TANK</span><small>150 HP, tougher hits</small></div>
+      <div class="charCard" data-char="nova" style="--c:#b06cff"><b>NOVA-1</b><span>GUNNER</span><small>2x plasma damage</small></div>
+      <div class="charCard" data-char="ghost" style="--c:#49e08c"><b>GHOST-5</b><span>STEALTH</span><small>enemies spot you at half range</small></div>
+    </div>
+    <div class="dim" style="font-size:10px;letter-spacing:.2em;margin-top:6px">ORIGINAL CONTEST-SAFE OPERATIVES</div>
   </div>
   <div class="row2"><button id="btnBegin" class="btn">Begin Mission</button><button id="btnSettings" class="btn ghost">Settings</button></div>
   <div id="authPanel" class="glass">

@@ -1,43 +1,57 @@
 import * as THREE from '../lib/three.module.js';
 import {glowTexture} from './util.js';
 
-/* low-poly articulated humanoid, procedural walk cycle */
+/* smooth rounded humanoid (capsule torso, sphere head) - realistic look, still cheap */
 export function makeHumanoid(opt={}){
   const suit=opt.suit??0x27c9ff, dark=opt.dark??0x141a30, visor=opt.visor??0x9ff3ff;
   const g=new THREE.Group();
-  const matSuit=new THREE.MeshStandardMaterial({color:suit,roughness:0.6,metalness:0.25});
-  const matDark=new THREE.MeshStandardMaterial({color:dark,roughness:0.7,metalness:0.2});
+  const matSuit=new THREE.MeshStandardMaterial({color:suit,roughness:0.42,metalness:0.38});
+  const matDark=new THREE.MeshStandardMaterial({color:dark,roughness:0.55,metalness:0.32});
   const matVisor=new THREE.MeshBasicMaterial({color:visor});
+  const matGlow=new THREE.MeshBasicMaterial({color:visor,transparent:true,opacity:0.95});
 
-  const pelvis=new THREE.Mesh(new THREE.BoxGeometry(0.5,0.3,0.32),matDark);pelvis.position.y=1.02;g.add(pelvis);
-  const torso=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.66,0.36),matSuit);torso.position.y=1.52;g.add(torso);
-  const chestGlow=new THREE.Mesh(new THREE.BoxGeometry(0.2,0.08,0.05),matVisor);chestGlow.position.set(0,1.62,0.19);g.add(chestGlow);
-  const neck=new THREE.Mesh(new THREE.BoxGeometry(0.16,0.12,0.16),matDark);neck.position.y=1.92;g.add(neck);
-  const head=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.34,0.34),matSuit);head.position.y=2.12;g.add(head);
-  const visorM=new THREE.Mesh(new THREE.BoxGeometry(0.28,0.12,0.03),matVisor);visorM.position.set(0,2.14,0.18);g.add(visorM);
+  const pelvis=new THREE.Mesh(new THREE.SphereGeometry(0.24,14,10),matDark);
+  pelvis.scale.set(1.15,0.8,0.95);pelvis.position.y=1.02;g.add(pelvis);
+  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(0.30,0.42,6,14),matSuit);
+  torso.scale.set(1.12,1,0.8);torso.position.y=1.56;g.add(torso);
+  const chestGlow=new THREE.Mesh(new THREE.CapsuleGeometry(0.05,0.09,4,8),matGlow);
+  chestGlow.position.set(0,1.68,0.26);g.add(chestGlow);
+  const pack=new THREE.Mesh(new THREE.CapsuleGeometry(0.15,0.26,4,10),matDark);
+  pack.position.set(0,1.56,-0.27);g.add(pack);
+  const neck=new THREE.Mesh(new THREE.CylinderGeometry(0.075,0.095,0.12,10),matDark);
+  neck.position.y=1.94;g.add(neck);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(0.195,18,14),matSuit);
+  head.scale.set(1,1.08,1.04);head.position.y=2.15;g.add(head);
+  const visorM=new THREE.Mesh(new THREE.SphereGeometry(0.175,16,12),matVisor);
+  visorM.scale.set(0.92,0.5,0.62);visorM.position.set(0,2.17,0.09);g.add(visorM);
+  const padL=new THREE.Mesh(new THREE.SphereGeometry(0.13,10,8),matDark);padL.position.set(-0.37,1.83,0);g.add(padL);
+  const padR=new THREE.Mesh(new THREE.SphereGeometry(0.13,10,8),matDark);padR.position.set(0.37,1.83,0);g.add(padR);
 
-  function limb(w,h,d,mat,px,py){
+  function limb(rad,len,mat,px,py){
     const pivot=new THREE.Group();pivot.position.set(px,py,0);
-    const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.y=-h/2;pivot.add(m);
+    const m=new THREE.Mesh(new THREE.CapsuleGeometry(rad,len,4,10),mat);m.position.y=-len/2;pivot.add(m);
     g.add(pivot);return pivot;
   }
-  const armL=limb(0.17,0.44,0.17,matSuit,-0.42,1.78);
-  const armR=limb(0.17,0.44,0.17,matSuit,0.42,1.78);
-  const foreL=limb(0.14,0.4,0.14,matDark,-0.42,0);foreL.position.y=-0.44;armL.add(foreL);
-  const foreR=limb(0.14,0.4,0.14,matDark,0.42,0);foreR.position.y=-0.44;armR.add(foreR);
-  const legL=limb(0.2,0.5,0.22,matDark,-0.16,1.02);
-  const legR=limb(0.2,0.5,0.22,matDark,0.16,1.02);
-  const shinL=limb(0.17,0.48,0.18,matSuit,-0.16,0);shinL.position.y=-0.5;legL.add(shinL);
-  const shinR=limb(0.17,0.48,0.18,matSuit,0.16,0);shinR.position.y=-0.5;legR.add(shinR);
+  const armL=limb(0.082,0.30,matSuit,-0.44,1.80);
+  const armR=limb(0.082,0.30,matSuit,0.44,1.80);
+  const foreL=limb(0.068,0.26,matDark,-0.44,0);foreL.position.y=-0.30;armL.add(foreL);
+  const foreR=limb(0.068,0.26,matDark,0.44,0);foreR.position.y=-0.30;armR.add(foreR);
+  const legL=limb(0.10,0.32,matDark,-0.15,1.02);
+  const legR=limb(0.10,0.32,matDark,0.15,1.02);
+  const shinL=limb(0.084,0.30,matSuit,-0.15,0);shinL.position.y=-0.32;legL.add(shinL);
+  const shinR=limb(0.084,0.30,matSuit,0.15,0);shinR.position.y=-0.32;legR.add(shinR);
+  const bootL=new THREE.Mesh(new THREE.CapsuleGeometry(0.092,0.14,4,8),matDark);bootL.position.set(-0.15,0.10,0.05);g.add(bootL);
+  const bootR=new THREE.Mesh(new THREE.CapsuleGeometry(0.092,0.14,4,8),matDark);bootR.position.set(0.15,0.10,0.05);g.add(bootR);
 
   /* plasma pistol in right hand */
   const gun=new THREE.Group();
-  const gb=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.14,0.46),new THREE.MeshStandardMaterial({color:0x2a3050,metalness:0.7,roughness:0.3}));
-  const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.3,8),new THREE.MeshStandardMaterial({color:0x4a5578,metalness:0.8,roughness:0.2}));
-  barrel.rotation.x=Math.PI/2;barrel.position.z=0.3;gun.add(gb,barrel);
-  const tip=new THREE.Mesh(new THREE.SphereGeometry(0.06,8,6),new THREE.MeshBasicMaterial({color:0x7df3ff}));
-  tip.position.z=0.46;gun.add(tip);
-  gun.position.set(0,-0.4,0.12);foreR.add(gun);
+  const gb=new THREE.Mesh(new THREE.CapsuleGeometry(0.055,0.16,4,10),new THREE.MeshStandardMaterial({color:0x2a3050,metalness:0.75,roughness:0.25}));
+  gb.rotation.x=Math.PI/2;gun.add(gb);
+  const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.038,0.038,0.3,10),new THREE.MeshStandardMaterial({color:0x4a5578,metalness:0.85,roughness:0.18}));
+  barrel.rotation.x=Math.PI/2;barrel.position.z=0.28;gun.add(barrel);
+  const tip=new THREE.Mesh(new THREE.SphereGeometry(0.055,8,6),new THREE.MeshBasicMaterial({color:0x7df3ff}));
+  tip.position.z=0.44;gun.add(tip);
+  gun.position.set(0,-0.42,0.14);foreR.add(gun);
 
   /* blob shadow */
   const shadow=new THREE.Mesh(new THREE.CircleGeometry(0.55,16),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.35,depthWrite:false}));
@@ -49,7 +63,7 @@ export function makeHumanoid(opt={}){
     legL.rotation.x=s*0.62;legR.rotation.x=-s*0.62;
     shinL.rotation.x=Math.max(0,-s)*0.7;shinR.rotation.x=Math.max(0,s)*0.7;
     if(!rig.aiming){armL.rotation.x=-s*0.5;armR.rotation.x=s*0.5;}
-    torso.position.y=1.52+Math.abs(Math.cos(t*2))*0.05*speedF;
+    torso.position.y=1.56+Math.abs(Math.cos(t*2))*0.05*speedF;
     head.rotation.y=Math.sin(t*0.7)*0.12;
   };
   rig.setAim=function(on){rig.aiming=on;};
@@ -62,6 +76,22 @@ export function makeHumanoid(opt={}){
     armR.rotation.set(0,0,0);foreR.rotation.set(0,0,0);
     armL.rotation.set(0,0,0);foreL.rotation.set(0,0,0);
   };
+  rig.setSuit=function(c){
+    if(c.suit!==undefined)matSuit.color.setHex(c.suit);
+    if(c.dark!==undefined)matDark.color.setHex(c.dark);
+    if(c.visor!==undefined){matVisor.color.setHex(c.visor);matGlow.color.setHex(c.visor);}
+  };
+  return rig;
+}
+
+/* Ravager patrol bot: mercenary machine with red optics */
+export function makeBot(){
+  const rig=makeHumanoid({suit:0x5c1522,dark:0x190708,visor:0xff2d55});
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(0.05,8,6),new THREE.MeshBasicMaterial({color:0xff2d55}));
+  eye.position.set(0,1.68,0.27);rig.group.add(eye);
+  const bc=new THREE.Mesh(new THREE.CapsuleGeometry(0.028,0.12,4,6),new THREE.MeshBasicMaterial({color:0xff2d55}));
+  bc.position.set(0.37,2.02,0);rig.group.add(bc);
+  rig.hp=3;
   return rig;
 }
 
@@ -70,13 +100,13 @@ export function makeFPPArms(){
   const g=new THREE.Group();
   const matSuit=new THREE.MeshStandardMaterial({color:0x27c9ff,roughness:0.6,metalness:0.25});
   const matDark=new THREE.MeshStandardMaterial({color:0x141a30,roughness:0.7});
-  const armR=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.09,0.46),matSuit);
-  armR.position.set(0.26,-0.26,-0.3);armR.rotation.y=-0.12;g.add(armR);
-  const handR=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.1,0.12),matDark);
+  const armR=new THREE.Mesh(new THREE.CapsuleGeometry(0.045,0.36,4,8),matSuit);
+  armR.rotation.x=Math.PI/2;armR.position.set(0.26,-0.26,-0.3);armR.rotation.y=-0.12;g.add(armR);
+  const handR=new THREE.Mesh(new THREE.SphereGeometry(0.055,10,8),matDark);
   handR.position.set(0.2,-0.26,-0.5);g.add(handR);
-  const armL=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.09,0.4),matSuit);
-  armL.position.set(-0.14,-0.3,-0.44);armL.rotation.set(0.35,-0.5,0);g.add(armL);
-  const handL=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.09,0.1),matDark);
+  const armL=new THREE.Mesh(new THREE.CapsuleGeometry(0.045,0.3,4,8),matSuit);
+  armL.rotation.x=Math.PI/2;armL.position.set(-0.14,-0.3,-0.44);armL.rotation.set(0.35,-0.5,0);g.add(armL);
+  const handL=new THREE.Mesh(new THREE.SphereGeometry(0.05,10,8),matDark);
   handL.position.set(-0.06,-0.27,-0.56);g.add(handL);
   const gun=new THREE.Group();
   const gb=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.13,0.42),new THREE.MeshStandardMaterial({color:0x2a3050,metalness:0.7,roughness:0.3}));
