@@ -96,6 +96,12 @@ export function buildWorld(scene){
   scene.add(new THREE.HemisphereLight(0x9a8aff,0x33204d,1.18));
   const sun=new THREE.DirectionalLight(0xff9a5c,1.08);sun.position.set(-160,120,80);scene.add(sun);
   const fill=new THREE.DirectionalLight(0x4dc8ff,0.42);fill.position.set(120,80,-140);scene.add(fill);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  {const sc=sun.shadow.camera;sc.left=-170;sc.right=170;sc.top=170;sc.bottom=-170;sc.near=10;sc.far=640;}
+  sun.shadow.bias=-0.0006;
+  sun.target.position.set(0,0,0);scene.add(sun.target);
+  world.sun=sun;
   scene.fog=new THREE.FogExp2(0x1a0f2e,0.0015);
 
   /* ---------- terrain (textured, colourful) ---------- */
@@ -120,14 +126,14 @@ export function buildWorld(scene){
     }
     g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     g.computeVertexNormals();
-    scene.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,map:gtex})));
+    const terrain=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,map:gtex}));terrain.receiveShadow=true;scene.add(terrain);
   }
 
   /* ---------- colony asphalt ground ---------- */
   {
     const atex=asphaltTexture();atex.repeat.set(48,48);
     const plane=new THREE.Mesh(new THREE.PlaneGeometry(480,480),new THREE.MeshLambertMaterial({map:atex}));
-    plane.rotation.x=-Math.PI/2;plane.position.y=0.02;scene.add(plane);
+    plane.rotation.x=-Math.PI/2;plane.position.y=0.02;plane.receiveShadow=true;scene.add(plane);
   }
 
   /* ---------- roads (FIXED geometry + curbs + dashes) ---------- */
@@ -492,5 +498,6 @@ export function buildWorld(scene){
       b.scale.y=0.6;b.position.set(x,terrainHeight(x,z)+0.3,z);scene.add(b);
     }
   }
+  scene.traverse(o=>{if(o.isMesh&&o.geometry&&o.geometry.type!=='PlaneGeometry'&&o.material&&o.material.transparent!==true&&o.material.type!=='ShaderMaterial'){o.castShadow=true;o.receiveShadow=true;}});
 return world;
 }

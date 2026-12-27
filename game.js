@@ -10,11 +10,13 @@ import {api} from './js/net.js';
 const canvas=document.getElementById('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.28;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 let quality='high';
 function applyQuality(){
   const pr=Math.min(window.devicePixelRatio||1,quality==='high'?1.5:1);
   renderer.setPixelRatio(pr);
   renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled=(quality==='high');
 }
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.1;
@@ -42,6 +44,7 @@ const keys={};
 
 /* ================= rig ================= */
 let bodyRig=makeHumanoid({suit:0x27c9ff,dark:0x141a30,visor:0x9ff3ff});
+bodyRig.group.traverse(o=>{if(o.isMesh)o.castShadow=true;});
 scene.add(bodyRig.group);
 /* second playable soldier: KAV-9 waits at the plaza beacon; press Q to switch */
 const kavRig=makeHumanoid({suit:0xff8a3c,dark:0x2a1408,visor:0xffd166});
@@ -109,7 +112,7 @@ const survivors=[];
     s.group.position.set(x,terrainHeight(x,z),z);
     s.waypoint=new THREE.Vector2(x,z);
     s.waitT=rng()*4;
-    scene.add(s.group);survivors.push(s);
+    s.group.traverse(o=>{if(o.isMesh)o.castShadow=true;});scene.add(s.group);survivors.push(s);
   }
 }
 const drLin=makeDrLin();
@@ -220,6 +223,7 @@ function shoot(){
     if(ang<(aiming?0.05:0.09)+0.6/dist){
       c.hp-=W.dmg*PERK.dmg;Sfx.hit();
       c.flashT=0.12;
+      burst(origin.clone().addScaledVector(dir,dist),0xffd166,10,5,0.45,0.35);
       if(c.hp<=0){killCreature(c);}
       hitF=true;
       break;
@@ -234,6 +238,7 @@ function shoot(){
     if(ang<(aiming?0.05:0.09)+0.6/dist){
       b.hp-=W.dmg*PERK.dmg;Sfx.hit();
       b.flashT=0.12;
+      burst(origin.clone().addScaledVector(dir,dist),0xff6a4d,10,5,0.45,0.35);
       if(b.hp<=0)killBot(b);
       break;
     }
@@ -243,6 +248,7 @@ function killCreature(c){
   c.dead=true;Sfx.kill();
   player.kills++;player.score+=50;
   toast('Shade down +50');
+  burst(c.group.position.clone().add(new THREE.Vector3(0,1.2,0)),0x9d6bff,20,9,0.9,0.65);
   c.deathT=0.8;
 }
 
@@ -261,7 +267,7 @@ function spawnBot(){
   const barFg=new THREE.Sprite(new THREE.SpriteMaterial({color:0xff2d55,depthWrite:false}));
   barFg.scale.set(0.72,0.062,1);barFg.center.set(0,0.5);barFg.position.set(-0.36,2.62,0.001);
   b.group.add(barFg);b.barFg=barFg;
-  scene.add(b.group);bots.push(b);
+  b.group.traverse(o=>{if(o.isMesh)o.castShadow=true;});scene.add(b.group);bots.push(b);
 }
 function spawnBots(n){for(let i=0;i<n;i++)spawnBot();}
 function killBot(b){
@@ -270,6 +276,7 @@ function killBot(b){
   toast('Ravager down +50');
   feedMsg('YOU knocked '+b.name+'  +50');
   b.deathT=0.8;
+  burst(b.group.position.clone().add(new THREE.Vector3(0,1.2,0)),0xff8844,22,10,0.9,0.7);
   const m=currentMission();
   if(m&&m.type==='hunt')player.huntKills++;
 }
@@ -724,6 +731,7 @@ function updatePlayer(dt){
       dropMode=false;parachute.visible=false;
       Sfx.tone(150,0.5,'sine',0.14);
       banner('LANDED - SURVIVE. KILL THEM ALL.');
+      burst(player.pos.clone().add(new THREE.Vector3(0,0.6,0)),0xcbb7e8,26,9,0.9,0.8);
     }
     bodyRig.group.position.copy(player.pos);
     parachute.position.set(player.pos.x,player.pos.y,player.pos.z);
@@ -1123,6 +1131,7 @@ function makeVehicle(color){
   const l2=l1.clone();l2.position.x=-0.7;g.add(l2);
   const sh=new THREE.Mesh(new THREE.CircleGeometry(2.2,16),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.3,depthWrite:false}));
   sh.rotation.x=-Math.PI/2;sh.position.y=0.03;g.add(sh);
+  g.traverse(o=>{if(o.isMesh&&o.material&&o.material.transparent!==true)o.castShadow=true;});
   return {group:g,speed:0};
 }
 const vehicles=[];
@@ -1245,6 +1254,65 @@ const TINTS=[['#27c9ff',0x27c9ff],['#ff5a3c',0xff5a3c],['#51e07a',0x51e07a],['#f
 }
 
 /* ================= loop ================= */
+/* v6: dynamic weather (rain + lightning) and impact bursts */
+const glowTex=new THREE.CanvasTexture((()=>{const c=document.createElement('canvas');c.width=c.height=64;const g2=c.getContext('2d');const rg=g2.createRadialGradient(32,32,0,32,32,32);rg.addColorStop(0,'rgba(255,255,255,1)');rg.addColorStop(0.35,'rgba(255,255,255,0.55)');rg.addColorStop(1,'rgba(255,255,255,0)');g2.fillStyle=rg;g2.fillRect(0,0,64,64);return c;})());
+const bursts=[];
+function burst(p,color,n,speed,life,size){
+  for(let i=0;i<n;i++){
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color,transparent:true,opacity:0.95,blending:THREE.AdditiveBlending,depthWrite:false}));
+    s.scale.setScalar(size*(0.6+Math.random()));
+    s.position.copy(p);
+    s.userData.v=new THREE.Vector3((Math.random()-0.5)*speed,Math.random()*speed*0.8,(Math.random()-0.5)*speed);
+    s.userData.life=life*(0.6+Math.random()*0.6);s.userData.max=s.userData.life;
+    scene.add(s);bursts.push(s);
+  }
+}
+function updateBursts(dt){
+  for(let i=bursts.length-1;i>=0;i--){
+    const s=bursts[i];s.userData.life-=dt;
+    if(s.userData.life<=0){scene.remove(s);s.material.dispose();bursts.splice(i,1);continue;}
+    s.position.addScaledVector(s.userData.v,dt);
+    s.userData.v.y-=9*dt;
+    s.material.opacity=0.95*(s.userData.life/s.userData.max);
+  }
+}
+let rainOn=false,rainI=0,weatherT=14+Math.random()*18,lightT=6+Math.random()*10,flashT=0;
+const RAIN_N=1300;
+const rainPos=new Float32Array(RAIN_N*3),rainSpd=new Float32Array(RAIN_N);
+const rainGeo=new THREE.BufferGeometry();
+rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+const rainMat=new THREE.PointsMaterial({color:0xaad4ff,size:0.5,transparent:true,opacity:0,depthWrite:false});
+const rain=new THREE.Points(rainGeo,rainMat);rain.frustumCulled=false;rain.visible=false;scene.add(rain);
+function seedRain(i,fresh){
+  rainPos[i*3]=player.pos.x+(Math.random()-0.5)*180;
+  rainPos[i*3+2]=player.pos.z+(Math.random()-0.5)*180;
+  rainPos[i*3+1]=player.pos.y+(fresh?Math.random()*80:50+Math.random()*40);
+  rainSpd[i]=30+Math.random()*22;
+}
+const boltEl=document.createElement('div');
+boltEl.style.cssText='position:fixed;inset:0;background:#dfe8ff;opacity:0;pointer-events:none;transition:opacity .09s;z-index:6';
+document.body.appendChild(boltEl);
+function updateWeatherFX(dt){
+  weatherT-=dt;
+  if(weatherT<=0){rainOn=!rainOn;weatherT=rainOn?(20+Math.random()*20):(26+Math.random()*36);}
+  rainI=lerp(rainI,rainOn?1:0,dt*0.6);
+  rain.visible=rainI>0.03;
+  if(rain.visible){
+    rainMat.opacity=0.5*rainI;
+    for(let i=0;i<RAIN_N;i++){
+      rainPos[i*3+1]-=rainSpd[i]*dt;
+      if(rainPos[i*3+1]<terrainHeight(rainPos[i*3],rainPos[i*3+2])+0.4||Math.abs(rainPos[i*3]-player.pos.x)>95||Math.abs(rainPos[i*3+2]-player.pos.z)>95)seedRain(i,false);
+    }
+    rainGeo.attributes.position.needsUpdate=true;
+    lightT-=dt;
+    if(lightT<=0){
+      lightT=5+Math.random()*9;flashT=0.16;
+      boltEl.style.opacity=0.5;Sfx.tone(52,0.8,'sawtooth',0.09);
+    }
+  }
+  if(flashT>0){flashT-=dt;if(flashT<=0)boltEl.style.opacity=0;}
+  if(world.sun)world.sun.intensity=lerp(world.sun.intensity,rainOn?0.5:1.08,dt*0.4);
+}
 function tick(){
   requestAnimationFrame(tick);
   const dt=Math.min(clock.getDelta(),0.05);
@@ -1261,6 +1329,8 @@ function tick(){
     updateBuildables(t);
     updateNPCs(dt,t);
     updateWorldFX(dt,t);
+    updateWeatherFX(dt);updateBursts(dt);
+    if(world.sun){const su=world.sun;su.position.set(player.pos.x-160,player.pos.y+130,player.pos.z+80);su.target.position.copy(player.pos);}
     updateHUD(dt);
     dlgTimer-=dt;
     if(dlgActive&&dlgTimer<=0)nextLine(dlgDone);
