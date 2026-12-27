@@ -358,13 +358,45 @@ export function makeHeroRig(texBank, opts = {}) {
 
   /* ---- Procedural Animation Controller ---- */
   let animT = 0;
+  function flashHit(on) {
+    matJacket.emissive.setHex(on ? 0xff3b3b : 0x000000);
+    matJacket.emissiveIntensity = on ? 0.65 : 0;
+    matArmor.emissive.setHex(on ? 0xff5a5a : 0x000000);
+    matArmor.emissiveIntensity = on ? 0.45 : 0;
+  }
+
   function animate(dt, state = {}) {
-    const { speed = 0, sprint = false, crouch = false, airborne = false, swim = false, aiming = false, turnDelta = 0 } = state;
+    const {
+      speed = 0, sprint = false, crouch = false, airborne = false, swim = false,
+      aiming = false, turnDelta = 0, dodge = 0, zombie = false, recoil = 0,
+      stagger = 0, dead = false,
+    } = state;
     animT += dt;
+
+    if (dead) {
+      body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, -Math.PI * 0.48, Math.min(1, dt * 7));
+      body.position.y = THREE.MathUtils.lerp(body.position.y, 0.16, Math.min(1, dt * 7));
+      armL.sh.rotation.set(-0.6, 0, -0.5);
+      armR.sh.rotation.set(-0.4, 0, 0.6);
+      return;
+    }
+
+    // Combat Dodge Roll tuck (360° flip!)
+    if (dodge > 0) {
+      const p = 1 - dodge;
+      body.rotation.x = p * Math.PI * 2;
+      body.position.y = Math.sin(p * Math.PI) * 0.35 - 0.15;
+      legL.hip.rotation.x = -1.2; legR.hip.rotation.x = -1.2;
+      legL.knee.rotation.x = 1.6; legR.knee.rotation.x = 1.6;
+      armL.sh.rotation.set(-0.8, 0, 0.4); armR.sh.rotation.set(-0.8, 0, -0.4);
+      return;
+    } else {
+      body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, stagger > 0 ? -0.28 : 0, Math.min(1, dt * 12));
+    }
 
     // Breathing + subtle height offsets
     const breathe = Math.sin(animT * 1.9) * 0.008;
-    body.position.y = crouch ? -0.22 : (swim ? -0.55 : 0);
+    body.position.y = crouch ? -0.24 : (swim ? -0.55 : 0);
     torsoG.position.y = 1.01 + breathe;
 
     if (swim) {
@@ -375,39 +407,47 @@ export function makeHeroRig(texBank, opts = {}) {
       legL.hip.rotation.x = -k * 0.45; legR.hip.rotation.x = k * 0.45;
       legL.knee.rotation.x = 0.25; legR.knee.rotation.x = 0.25;
     } else if (airborne) {
-      torsoG.rotation.x = 0.14;
-      legL.hip.rotation.x = -0.35; legL.knee.rotation.x = 0.55;
-      legR.hip.rotation.x = 0.25;  legR.knee.rotation.x = 0.45;
-      armL.sh.rotation.set(-0.4, 0, 0.32); armR.sh.rotation.set(-0.3, 0, -0.32);
+      torsoG.rotation.x = 0.18;
+      legL.hip.rotation.x = -0.42; legL.knee.rotation.x = 0.62;
+      legR.hip.rotation.x = 0.28;  legR.knee.rotation.x = 0.48;
+      armL.sh.rotation.set(-0.45, 0, 0.36); armR.sh.rotation.set(-0.35, 0, -0.36);
     } else if (speed > 0.25) {
-      const freq = sprint ? 11.2 : crouch ? 5.6 : 7.6;
-      const amp = sprint ? 0.72 : crouch ? 0.36 : 0.48;
+      const freq = sprint ? 12.2 : zombie ? 5.8 : crouch ? 5.6 : 8.2;
+      const amp = sprint ? 0.82 : zombie ? 0.42 : crouch ? 0.38 : 0.52;
       const ph = animT * freq;
       const s = Math.sin(ph), c = Math.cos(ph);
 
       legL.hip.rotation.x = s * amp;
       legR.hip.rotation.x = -s * amp;
-      legL.knee.rotation.x = Math.max(0, -c) * amp * 1.15;
-      legR.knee.rotation.x = Math.max(0, c) * amp * 1.15;
-      torsoG.position.y = 1.01 + Math.abs(Math.sin(ph)) * (sprint ? 0.055 : 0.025);
-      torsoG.rotation.x = sprint ? 0.18 : crouch ? 0.22 : 0.06;
-      torsoG.rotation.y = -s * 0.07;
+      legL.knee.rotation.x = Math.max(0, -c) * amp * 1.25;
+      legR.knee.rotation.x = Math.max(0, c) * amp * 1.25;
+      torsoG.position.y = 1.01 + Math.abs(Math.sin(ph)) * (sprint ? 0.068 : 0.028);
+      torsoG.rotation.x = sprint ? 0.24 : zombie ? 0.32 : crouch ? 0.24 : 0.07;
+      torsoG.rotation.y = -s * (sprint ? 0.11 : 0.07);
+      torsoG.rotation.z = THREE.MathUtils.clamp(-turnDelta * 2.8, -0.18, 0.18) + (zombie ? Math.sin(animT * 3.1) * 0.10 : 0);
 
-      if (!aiming) {
-        armL.sh.rotation.set(-s * amp * 0.78, 0, 0.1);
-        armR.sh.rotation.set(s * amp * 0.78, 0, -0.1);
-        armL.el.rotation.x = -0.25 - Math.max(0, s) * 0.4;
-        armR.el.rotation.x = -0.25 - Math.max(0, -s) * 0.4;
+      if (zombie) {
+        armL.sh.rotation.set(-1.35 + Math.sin(animT * 4.2) * 0.12, 0, 0.22);
+        armR.sh.rotation.set(-1.42 - Math.sin(animT * 3.8) * 0.12, 0, -0.22);
+        armL.el.rotation.x = -0.3; armR.el.rotation.x = -0.35;
+      } else if (!aiming) {
+        armL.sh.rotation.set(-s * amp * 0.88, 0, 0.12);
+        armR.sh.rotation.set(s * amp * 0.88, 0, -0.12);
+        armL.el.rotation.x = sprint ? -1.05 : (-0.30 - Math.max(0, s) * 0.45);
+        armR.el.rotation.x = sprint ? -1.05 : (-0.30 - Math.max(0, -s) * 0.45);
       }
     } else {
-      // Natural idle weight shift
       legL.hip.rotation.x = THREE.MathUtils.lerp(legL.hip.rotation.x, crouch ? -0.45 : 0, dt * 8);
       legR.hip.rotation.x = THREE.MathUtils.lerp(legR.hip.rotation.x, crouch ? -0.45 : 0, dt * 8);
       legL.knee.rotation.x = THREE.MathUtils.lerp(legL.knee.rotation.x, crouch ? 0.85 : 0.04, dt * 8);
       legR.knee.rotation.x = THREE.MathUtils.lerp(legR.knee.rotation.x, crouch ? 0.85 : 0.04, dt * 8);
-      torsoG.rotation.x = THREE.MathUtils.lerp(torsoG.rotation.x, crouch ? 0.26 : 0, dt * 8);
+      torsoG.rotation.x = THREE.MathUtils.lerp(torsoG.rotation.x, zombie ? 0.28 : crouch ? 0.26 : 0, dt * 8);
+      torsoG.rotation.z = THREE.MathUtils.lerp(torsoG.rotation.z, 0, dt * 8);
       torsoG.rotation.y = Math.sin(animT * 0.7) * 0.03;
-      if (!aiming) {
+      if (zombie) {
+        armL.sh.rotation.set(-1.25 + Math.sin(animT * 2.1) * 0.08, 0, 0.2);
+        armR.sh.rotation.set(-1.32 - Math.sin(animT * 2.1) * 0.08, 0, -0.2);
+      } else if (!aiming) {
         armL.sh.rotation.set(Math.sin(animT * 1.4) * 0.03, 0, 0.11);
         armR.sh.rotation.set(-Math.sin(animT * 1.4) * 0.03, 0, -0.11);
         armL.el.rotation.x = -0.14;
@@ -415,26 +455,28 @@ export function makeHeroRig(texBank, opts = {}) {
       }
     }
 
-    // Aiming rifle pose overrides arms smoothly
+    // Two-handed tactical aiming rifle pose + recoil kick!
     if (aiming && !cfg.isCivilian) {
       setRifleEquipped(true);
-      armR.sh.rotation.set(-1.38, -0.12, -0.12);
-      armR.el.rotation.x = -0.18;
-      armL.sh.rotation.set(-1.18, 0.56, 0.22);
+      const kick = recoil * 0.18;
+      armR.sh.rotation.set(-1.38 - kick, -0.12, -0.10);
+      armR.el.rotation.x = -0.18 - kick * 0.6;
+      armL.sh.rotation.set(-1.18 - kick * 0.7, 0.56, 0.22);
       armL.el.rotation.x = -0.78;
-    } else if (!cfg.isCivilian && speed > 0.2 && !aiming) {
+      torsoG.rotation.y = -0.18;
+    } else if (!cfg.isCivilian && speed > 0.2 && !aiming && !zombie) {
       setRifleEquipped(false);
     }
 
     // Dynamic cape billowing with wind, running speed & turning inertia!
     if (capeMesh.visible) {
       const p = capeGeo.attributes.position;
-      const windPush = 0.22 + Math.min(0.65, speed * 0.068) + (airborne ? 0.35 : 0);
+      const windPush = 0.22 + Math.min(0.72, speed * 0.072) + (airborne ? 0.35 : 0);
       for (let i = 0; i < p.count; i++) {
         const bx = capeBasePos[i * 3], by = capeBasePos[i * 3 + 1], bz = capeBasePos[i * 3 + 2];
-        const row = Math.min(1, -by / 1.06); // 0 at shoulders, 1 at bottom hem
-        const flutter = Math.sin(animT * (2.6 + speed * 0.55) + bx * 5.2 - row * 4.4) * (0.045 + speed * 0.012);
-        const sideSway = -turnDelta * 2.2 * row * row + Math.sin(animT * 1.7 + row * 2.5) * 0.055 * row;
+        const row = Math.min(1, -by / 1.04);
+        const flutter = Math.sin(animT * (2.6 + speed * 0.62) + bx * 5.2 - row * 4.4) * (0.045 + speed * 0.015);
+        const sideSway = -turnDelta * 2.5 * row * row + Math.sin(animT * 1.7 + row * 2.5) * 0.055 * row;
         p.setXYZ(i, bx * (1 + row * 0.16) + sideSway, by, bz - row * windPush + flutter * row);
       }
       p.needsUpdate = true;
@@ -442,7 +484,7 @@ export function makeHeroRig(texBank, opts = {}) {
     }
   }
 
-  return { group: g, animate, applyLook, setRifleEquipped, muzzleTip, rifle };
+  return { group: g, animate, applyLook, setRifleEquipped, flashHit, muzzleTip, rifle };
 }
 
 /* Diverse realistic civilian pedestrian */
@@ -478,29 +520,29 @@ export function makeDrLin(texBank) {
   return rig;
 }
 
-/* OM-8 floating reconnaissance companion drone */
+/* OM-8 floating reconnaissance companion drone (compact sleek scale so it never blocks camera!) */
 export function makeOM8(texBank) {
   const g = new THREE.Group();
   const shell = new THREE.Mesh(
-    new THREE.SphereGeometry(0.28, 22, 16),
-    new THREE.MeshStandardMaterial({ color: 0xd9e2ee, roughness: 0.24, metalness: 0.78, normalMap: texBank.brushedMetalNrm })
+    new THREE.SphereGeometry(0.16, 18, 14),
+    new THREE.MeshStandardMaterial({ color: 0x3b4858, roughness: 0.28, metalness: 0.85, normalMap: texBank.brushedMetalNrm })
   );
   g.add(shell);
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.36, 0.025, 8, 28),
-    new THREE.MeshStandardMaterial({ color: 0x2e3642, roughness: 0.3, metalness: 0.85 })
+    new THREE.TorusGeometry(0.22, 0.018, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0x202732, roughness: 0.3, metalness: 0.88 })
   );
   ring.rotation.x = Math.PI / 2; g.add(ring);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.11, 20), new THREE.MeshBasicMaterial({ color: 0x3be0ff }));
-  lens.position.set(0, 0.01, 0.265); g.add(lens);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.075, 16), new THREE.MeshBasicMaterial({ color: 0x3be0ff }));
+  lens.position.set(0, 0.01, 0.155); g.add(lens);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: texBank.glowTex('rgba(50,220,255,1)', 64), transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false,
+    map: texBank.glowTex('rgba(50,220,255,1)', 64), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
-  glow.scale.set(0.95, 0.95, 1); glow.position.z = 0.29; g.add(glow);
+  glow.scale.set(0.55, 0.55, 1); glow.position.z = 0.18; g.add(glow);
   return { group: g, ring, glow };
 }
 
-/* High-tech armored Sentinel Security Drone (enemy in Act 2 mission) */
+/* High-tech armored Sentinel Security Drone */
 export function makeSentinel(texBank) {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x232933, roughness: 0.32, metalness: 0.85, normalMap: texBank.brushedMetalNrm });
@@ -508,7 +550,6 @@ export function makeSentinel(texBank) {
   hull.scale.set(1.05, 0.68, 1.25); hull.castShadow = true; g.add(hull);
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.72, 0.16, 12), bodyMat);
   g.add(collar);
-  // 4 quad-duct thruster pods
   for (const [ox, oz] of [[-0.65, 0.48], [0.65, 0.48], [-0.65, -0.48], [0.65, -0.48]]) {
     const pod = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16), bodyMat);
     pod.rotation.x = Math.PI / 2; pod.position.set(ox, 0.06, oz); g.add(pod);
@@ -522,11 +563,48 @@ export function makeSentinel(texBank) {
     map: texBank.glowTex('rgba(255,48,70,1)', 64), transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   eyeHalo.scale.set(1.6, 1.6, 1); eyeHalo.position.set(0, -0.02, 0.72); g.add(eyeHalo);
-  // World-space HP bar sprite
   const hpBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x0a0d14, transparent: true, opacity: 0.78 }));
   hpBg.scale.set(1.1, 0.12, 1); hpBg.position.y = 0.9; g.add(hpBg);
   const hpFg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xff3b52 }));
   hpFg.center.set(0, 0.5); hpFg.scale.set(1.0, 0.075, 1); hpFg.position.set(-0.5, 0.9, 0.01); g.add(hpFg);
+  return { kind: 'sentinel', name: 'Sentinel Drone', group: g, eyeMat, eyeHalo, hpFg, hp: 100, maxHp: 100, speed: 4.5, dmg: 9, spark: 65, xp: 60, dead: false, empTimer: 0, shootCd: 1.5, baseY: 3.4, hitFlash: 0, deathT: 0 };
+}
 
-  return { group: g, eyeMat, eyeHalo, hpFg, hp: 100, maxHp: 100, dead: false, empTimer: 0, shootCd: 1.5, baseY: 3.4 };
+/* Articulated Infected Zombies, Runners, Armored Brutes & Apex Titan Boss! */
+export function makeEnemyHumanoid(texBank, kind = 'shambler', customName = '', customHp = 0) {
+  const presets = {
+    shambler: { name: 'Infected Shambler', skin: '#6b7d66', jacket: 0x3b4238, pants: 0x262924, armor: 0x3a3e38, accent: 0xaaff55, scale: 1.0,  hp: 65,  speed: 2.3, dmg: 7,  spark: 35, xp: 35 },
+    runner:   { name: 'Runner Infected',   skin: '#7e625a', jacket: 0x4b2626, pants: 0x221b1b, armor: 0x3f2c2c, accent: 0xff4c3b, scale: 0.98, hp: 85,  speed: 5.4, dmg: 10, spark: 55, xp: 50 },
+    brute:    { name: 'Armored Brute',     skin: '#4f5a56', jacket: 0x242830, pants: 0x1c2026, armor: 0x5c6674, accent: 0xff9e2c, scale: 1.32, hp: 220, speed: 3.1, dmg: 16, spark: 110, xp: 95 },
+    boss:     { name: customName || 'APEX TITAN', skin: '#2a2234', jacket: 0x1c1428, pants: 0x161220, armor: 0x70284c, accent: 0xff2f6d, scale: 1.85, hp: customHp || 650, speed: 3.6, dmg: 22, spark: 450, xp: 300 },
+  };
+  const cfg = presets[kind] || presets.shambler;
+  const rig = makeHeroRig(texBank, {
+    jacket: cfg.jacket, pants: cfg.pants, armor: cfg.armor, accent: cfg.accent,
+    skin: cfg.skin, hair: '#1d1d1c', beard: kind !== 'runner', capeOn: kind === 'boss',
+    cape: 0x3a0f28, isCivilian: kind === 'shambler' || kind === 'runner',
+  });
+  rig.group.scale.setScalar(cfg.scale);
+
+  // Glowing menacing eyes/aura badge so enemies read clearly at dusk & night!
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texBank.glowTex(kind === 'shambler' ? 'rgba(170,255,90,1)' : kind === 'boss' ? 'rgba(255,48,110,1)' : 'rgba(255,90,48,1)', 64),
+    transparent: true, opacity: kind === 'boss' ? 0.65 : 0.42, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  glow.scale.setScalar(kind === 'boss' ? 1.8 : 0.55);
+  glow.position.set(0, 1.66, 0.16);
+  rig.group.add(glow);
+
+  // World-space HP bar above head (boss also gets big screen-top bar!)
+  const hpBg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0x0a0d14, transparent: true, opacity: 0.78 }));
+  hpBg.scale.set(1.0, 0.11, 1); hpBg.position.y = 2.05; rig.group.add(hpBg);
+  const hpFg = new THREE.Sprite(new THREE.SpriteMaterial({ color: cfg.accent }));
+  hpFg.center.set(0, 0.5); hpFg.scale.set(0.92, 0.068, 1); hpFg.position.set(-0.46, 2.05, 0.01); rig.group.add(hpFg);
+
+  return {
+    kind, name: cfg.name, group: rig.group, rig, hpFg,
+    hp: cfg.hp, maxHp: cfg.hp, speed: cfg.speed, dmg: cfg.dmg, spark: cfg.spark, xp: cfg.xp,
+    dead: false, empTimer: 0, attackCd: 0.8, shootCd: 2.2, hitFlash: 0, deathT: 0, stagger: 0,
+    isBoss: kind === 'boss',
+  };
 }

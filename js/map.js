@@ -8,7 +8,7 @@ import {
 } from './worldData.js';
 
 const MAP_RES = 320;
-const MAP_SPAN = 560; // covers [-280..+280] cleanly around city, overlook, citadel & west waterfalls
+const MAP_SPAN = 760; // covers expanded highway loop, canyon outpost, north alpine pass & valley!
 
 /* Pre-bake crisp realistic satellite terrain canvas once on boot (fast 60 FPS blitting!) */
 function bakeSatelliteCanvas() {
@@ -231,21 +231,35 @@ export function createMapSystem(miniCanvas, fullCanvas) {
 
     drawOverlayPoints(fctx, toScreen, state, 1.35);
 
-    // Labeled POI markers with smart collision-free alignment
+    // Labeled POI markers with explicit collision-free alignment
+    const labelPos = {
+      overlook: ['left',  10,  10],
+      westcamp: ['right', -10, 4],
+      bridge:   ['left',  10,  0],
+      plaza:    ['right', -10, 12],
+      garage:   ['left',  10,  12],
+      petrol:   ['left',  10,  -12],
+      clinic:   ['right', -10, -12],
+      westpark: ['right', -10, 0],
+      eastloop: ['left',  10,  0],
+      northhw:  ['left',  10,  0],
+      citadel:  ['left',  10,  0],
+    };
     for (const p of POIS) {
       const [sx, sy] = toScreen(p.x, p.z);
       fctx.fillStyle = p.type === 'mission' ? '#ffd24c' : p.type === 'garage' ? '#ff9d3b' : p.type === 'clinic' ? '#ff5568' : p.type === 'fuel' ? '#38d0ff' : '#dfe7f2';
       fctx.beginPath(); fctx.arc(sx, sy, 5, 0, Math.PI * 2); fctx.fill();
-      fctx.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
-      const alignLeft = p.x < -8;
-      fctx.textAlign = alignLeft ? 'right' : 'left';
+      fctx.font = '600 10.5px "Segoe UI", system-ui, sans-serif';
+      const [align, ox, oy] = labelPos[p.id] || [p.x < -8 ? 'right' : 'left', p.x < -8 ? -10 : 10, 0];
+      fctx.textAlign = align;
       fctx.textBaseline = 'middle';
-      const ox = alignLeft ? -10 : 10;
-      const oy = p.id === 'clinic' || p.id === 'petrol' ? -9 : (p.id === 'plaza' || p.id === 'garage' ? 9 : 0);
-      fctx.fillStyle = 'rgba(8,12,18,0.86)';
-      fctx.fillText(p.name, sx + ox + 1, sy + oy + 1);
+      const shortName = p.id === 'petrol' ? 'Helios Fuel' : p.id === 'clinic' ? 'Aegis Clinic' : p.id === 'garage' ? 'Meridian Garage' : p.name;
+      const mx = fctx.measureText(shortName).width;
+      const bx = align === 'right' ? sx + ox - mx - 4 : sx + ox - 4;
+      fctx.fillStyle = 'rgba(8,12,18,0.72)';
+      fctx.fillRect(bx, sy + oy - 7, mx + 8, 14);
       fctx.fillStyle = '#f2f6ff';
-      fctx.fillText(p.name, sx + ox, sy + oy);
+      fctx.fillText(shortName, sx + ox, sy + oy);
     }
 
     // Player arrow

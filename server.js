@@ -1,4 +1,4 @@
-/* AFTER EARTH — static server + accounts API (Heroku Postgres with JSON fallback) */
+/* SURVIVOR SPARK — static server + accounts API (Heroku Postgres with JSON fallback) */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -209,4 +209,4 @@ const server = http.createServer(async (req, res) => {
     res.end(buf);
   });
 });
-server.listen(PORT, () => console.log('AFTER EARTH server on :' + PORT));
+server.listen(PORT, () => console.log('SURVIVOR SPARK server on :' + PORT));

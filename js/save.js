@@ -1,8 +1,8 @@
 /* AFTER EARTH — 3-Slot Local Save System + Optional Cloud Sync (net.js) */
 import { api } from './net.js';
 
-const PREFIX = 'after_earth_slot_';
-const SETTINGS_KEY = 'after_earth_settings_v2';
+const PREFIX = 'survivor_spark_slot_';
+const SETTINGS_KEY = 'survivor_spark_settings_v1';
 export const SLOT_COUNT = 3;
 
 export function loadSettings() {
@@ -16,10 +16,10 @@ export function loadSettings() {
       cam: 'tpp',
       showFps: false,
       weatherMode: 'auto',
-      timeMode: 'sunset',
+      timeMode: 'auto',
     }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
   } catch (e) {
-    return { sens: 1, invertY: false, sound: true, vol: 0.55, quality: 'high', cam: 'tpp', showFps: false, weatherMode: 'auto', timeMode: 'sunset' };
+    return { sens: 1, invertY: false, sound: true, vol: 0.55, quality: 'high', cam: 'tpp', showFps: false, weatherMode: 'auto', timeMode: 'auto' };
   }
 }
 

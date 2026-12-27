@@ -178,9 +178,36 @@ export function buildWorld(scene, texBank, renderer) {
   world.hemi = hemi;
   world.fog = fog;
 
-  /* ---------------- 3. Continuous High-Res Valley & Alpine Mountain Terrain ---------------- */
+  /* ---------------- 3. Continuous High-Res Valley & Alpine Mountain Terrain (Expanded 2000x2000m!) ---------------- */
+  let terrainGeoRef = null;
+  function paintTerrainColors(pal) {
+    if (!terrainGeoRef) return;
+    const pos = terrainGeoRef.attributes.position;
+    const nrm = terrainGeoRef.attributes.normal;
+    const cols = terrainGeoRef.attributes.color.array;
+    const cGrass = new THREE.Color(pal.low);
+    const cForest = new THREE.Color(pal.mid);
+    const cRock = new THREE.Color(pal.rock);
+    const cSand = new THREE.Color(pal.sand);
+    const cSnow = new THREE.Color(pal.snow);
+    const cTmp = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const slope = 1.0 - clamp(nrm.getY(i), 0, 1);
+      cTmp.copy(cGrass).lerp(cForest, smoothstep(10, 34, y) * 0.72);
+      if (y < WATER_Y + 3.8) cTmp.lerp(cSand, 1.0 - smoothstep(WATER_Y - 0.5, WATER_Y + 3.8, y));
+      cTmp.lerp(cRock, smoothstep(0.14, 0.34, slope));
+      const snowAlt = smoothstep(42, 66, y) * (1.0 - smoothstep(0.50, 0.82, slope));
+      cTmp.lerp(cSnow, snowAlt * 0.98);
+      if (y < WATER_Y) cTmp.multiplyScalar(0.55);
+      if (Math.abs(x) < 92 && z > -100 && z < 44) cTmp.lerp(cRock, 0.35);
+      cols[i * 3] = cTmp.r; cols[i * 3 + 1] = cTmp.g; cols[i * 3 + 2] = cTmp.b;
+    }
+    terrainGeoRef.attributes.color.needsUpdate = true;
+  }
   {
-    const size = 1280, seg = 136;
+    const size = 2000, seg = 148;
     const g = new THREE.PlaneGeometry(size, size, seg, seg);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position;
@@ -189,46 +216,16 @@ export function buildWorld(scene, texBank, renderer) {
       pos.setY(i, naturalTerrainHeight(x, z));
     }
     g.computeVertexNormals();
-    const nrm = g.attributes.normal;
-    const cols = new Float32Array(pos.count * 3);
-    const cGrass = new THREE.Color(0xc5d2a8);
-    const cForest = new THREE.Color(0x8fa87e);
-    const cRock = new THREE.Color(0x8f8c88);
-    const cSand = new THREE.Color(0xbdb199);
-    const cSnow = new THREE.Color(0xf6f9fc);
-    const cTmp = new THREE.Color();
-
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-      const ny = nrm.getY(i);
-      const slope = 1.0 - clamp(ny, 0, 1);
-
-      cTmp.copy(cGrass).lerp(cForest, smoothstep(10, 34, y) * 0.72);
-      // Wet riverbank pebble & silt near waterline
-      if (y < WATER_Y + 3.8) {
-        cTmp.lerp(cSand, 1.0 - smoothstep(WATER_Y - 0.5, WATER_Y + 3.8, y));
-      }
-      // Steep cliffs show weathered stratified granite rock
-      cTmp.lerp(cRock, smoothstep(0.14, 0.34, slope));
-      // Crisp snow-capped alpine mountain peaks (Screenshot 1!)
-      const snowAlt = smoothstep(42, 66, y) * (1.0 - smoothstep(0.50, 0.82, slope));
-      cTmp.lerp(cSnow, snowAlt * 0.98);
-      // Darken riverbed slightly
-      if (y < WATER_Y) cTmp.multiplyScalar(0.55);
-
-      // Subtle stone apron under city plateau
-      if (Math.abs(x) < 92 && z > -100 && z < 44) cTmp.lerp(cRock, 0.35);
-
-      cols[i * 3] = cTmp.r; cols[i * 3 + 1] = cTmp.g; cols[i * 3 + 2] = cTmp.b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.count * 3), 3));
+    terrainGeoRef = g;
+    paintTerrainColors({ low: 0xc5d2a8, mid: 0x8fa87e, rock: 0x8f8c88, sand: 0xbdb199, snow: 0xf6f9fc });
 
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: texBank.cloneTiled(texBank.grass.map, 48, 48),
-      normalMap: texBank.cloneTiled(texBank.grass.normalMap, 48, 48),
+      map: texBank.cloneTiled(texBank.grass.map, 72, 72),
+      normalMap: texBank.cloneTiled(texBank.grass.normalMap, 72, 72),
       normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: texBank.cloneTiled(texBank.grass.roughnessMap, 48, 48),
+      roughnessMap: texBank.cloneTiled(texBank.grass.roughnessMap, 72, 72),
       roughness: 0.98,
       metalness: 0.0,
     });
@@ -247,6 +244,9 @@ export function buildWorld(scene, texBank, renderer) {
       uSunDir:    { value: new THREE.Vector3(-0.62, 0.16, -0.77).normalize() },
       uSunColor:  { value: new THREE.Color(0xffdba0) },
       uSkyColor:  { value: new THREE.Color(0x9fb8cf) },
+      uDeepCol:   { value: new THREE.Color(0.03, 0.24, 0.30) },
+      uShalCol:   { value: new THREE.Color(0.11, 0.48, 0.49) },
+      uEmissive:  { value: 0.0 },
       uFogColor:  { value: fog.color },
       uFogDensity:{ value: fog.density },
     },
@@ -261,8 +261,8 @@ export function buildWorld(scene, texBank, renderer) {
       }
     `,
     fragmentShader: `
-      uniform float uTime, uFogDensity;
-      uniform vec3 uSunDir, uSunColor, uSkyColor, uFogColor;
+      uniform float uTime, uFogDensity, uEmissive;
+      uniform vec3 uSunDir, uSunColor, uSkyColor, uFogColor, uDeepCol, uShalCol;
       varying vec3 vWPos;
 
       float wave(vec2 p, float t){
@@ -278,31 +278,26 @@ export function buildWorld(scene, texBank, renderer) {
         vec3 V = normalize(cameraPosition - vWPos);
         float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
 
-        // Rich turquoise canyon river palette
-        vec3 deepCol = vec3(0.03, 0.24, 0.30);
-        vec3 shalCol = vec3(0.11, 0.48, 0.49);
-        vec3 col = mix(deepCol, shalCol, clamp(0.45 + h0 * 0.4, 0.0, 1.0));
-        col = mix(col, uSkyColor * 0.85, fres * 0.72);
+        vec3 col = mix(uDeepCol, uShalCol, clamp(0.45 + h0 * 0.4, 0.0, 1.0));
+        col = mix(col, uSkyColor * 0.85, fres * (0.72 - uEmissive * 0.55));
+        col += uShalCol * uEmissive * (0.55 + h0 * 0.35);
 
-        // Sun specular shimmer
         vec3 H = normalize(normalize(uSunDir) + V);
         float spec = pow(max(dot(N, H), 0.0), 140.0);
-        col += uSunColor * spec * 1.4;
+        col += uSunColor * spec * (1.4 - uEmissive);
 
-        // Subtle animated foam streaks
         float foam = smoothstep(0.62, 0.88, h0 + sin(uv.x*0.18 + uv.y*0.12 - uTime*0.8)*0.22);
-        col = mix(col, vec3(0.84, 0.94, 0.96), foam * 0.35);
+        col = mix(col, mix(vec3(0.84, 0.94, 0.96), vec3(1.0, 0.85, 0.35), uEmissive), foam * 0.38);
 
-        // Exp2 fog match
         float dist = length(cameraPosition - vWPos);
         float fAmt = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
         col = mix(col, uFogColor, clamp(fAmt, 0.0, 1.0));
 
-        gl_FragColor = vec4(col, 0.90);
+        gl_FragColor = vec4(col, uEmissive > 0.3 ? 0.98 : 0.90);
       }
     `,
   });
-  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(1180, 1180, 1, 1), waterMat);
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(1960, 1960, 1, 1), waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.y = WATER_Y;
   scene.add(waterMesh);
@@ -310,6 +305,8 @@ export function buildWorld(scene, texBank, renderer) {
   /* ---------------- 5. Cascading Animated Waterfalls + Splash Mist ---------------- */
   const wfTexBase = texBank.waterfallTex;
   const wfMats = [];
+  const wfMeshes = [];
+  const wfMistObjs = [];
   for (const wf of WATERFALLS) {
     const h = wf.topY - wf.botY;
     const t = wfTexBase.clone(); t.needsUpdate = true;
@@ -336,6 +333,7 @@ export function buildWorld(scene, texBank, renderer) {
     mesh.position.set(wf.x, wf.botY + h * 0.5, wf.z);
     mesh.rotation.y = wf.rotY;
     scene.add(mesh);
+    wfMeshes.push({ mesh, mat });
 
     // Rising splash mist clouds at waterfall basin
     for (let m = 0; m < 4; m++) {
@@ -347,6 +345,7 @@ export function buildWorld(scene, texBank, renderer) {
       sp.position.set(wf.x + (rng() - 0.5) * wf.width * 0.8, wf.botY + 3 + m * 3.2, wf.z + (rng() - 0.5) * 12);
       scene.add(sp);
       mistSprites.push({ sp, baseY: sp.position.y, phase: rng() * 6.28, amp: 2.2, baseOp: 0.42 });
+      wfMistObjs.push(sp);
     }
   }
 
@@ -419,42 +418,51 @@ export function buildWorld(scene, texBank, renderer) {
     }
     rockGeo.computeVertexNormals();
 
-    // Foreground cliff framing rocks & overhanging left outcrop perched cleanly along z=196..210
+    // Foreground cliff framing rocks & overhanging left outcrop perched cleanly clear of player spawn (-10, 204)
     const cliffSpecs = [
-      { x: -21, y: 33.4, z: 199, sx: 6.2, sy: 2.8, sz: 4.8 },
-      { x: -26, y: 39.2, z: 205, sx: 6.8, sy: 7.5, sz: 6.5 },
-      { x: -23, y: 44.5, z: 199, sx: 8.5, sy: 2.6, sz: 5.8 }, // overhang framing top-left
-      { x: -3.5,y: 31.8, z: 195, sx: 4.8, sy: 2.1, sz: 3.6 },
-      { x: -13, y: 31.4, z: 193, sx: 5.5, sy: 2.2, sz: 4.0 },
-      { x: 10,  y: 32.8, z: 200, sx: 4.6, sy: 2.0, sz: 3.8 },
+      { x: -24, y: 33.4, z: 199, sx: 5.5, sy: 2.8, sz: 4.4, collide: true },
+      { x: -28, y: 39.2, z: 206, sx: 6.4, sy: 7.5, sz: 6.0, collide: true },
+      { x: -25, y: 45.2, z: 199, sx: 8.0, sy: 2.4, sz: 5.4, collide: false }, // high overhang above head
+      { x: 1.5, y: 30.8, z: 192, sx: 4.2, sy: 2.0, sz: 3.2, collide: true },
+      { x: -16, y: 30.2, z: 189, sx: 4.8, sy: 2.0, sz: 3.6, collide: true },
+      { x: 13,  y: 32.0, z: 198, sx: 4.2, sy: 2.0, sz: 3.4, collide: true },
     ];
     for (const r of cliffSpecs) {
       const m = new THREE.Mesh(rockGeo, rockMat);
       m.position.set(r.x, r.y, r.z);
       m.scale.set(r.sx, r.sy, r.sz);
-      m.rotation.set(rng() * 0.4, rng() * 6.28, rng() * 0.25);
+      m.rotation.set(rng() * 0.35, rng() * 6.28, rng() * 0.2);
       m.castShadow = true; m.receiveShadow = true;
       scene.add(m);
+      if (r.collide) {
+        // Exact elliptical rock collider so player NEVER clips inside stone!
+        colliders.push({ x: r.x, z: r.z, hw: r.sx * 0.78, hd: r.sz * 0.78 });
+      }
     }
 
-    // Scattered cliff & canyon boulders via InstancedMesh
-    const bCount = 220;
+    // Scattered cliff & canyon boulders via InstancedMesh — ALL WITH SOLID COLLIDERS!
+    const bCount = 260;
     const bInst = new THREE.InstancedMesh(rockGeo, rockMat, bCount);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
     let bi = 0;
-    for (let i = 0; i < bCount * 3 && bi < bCount; i++) {
-      const x = (rng() - 0.5) * 620, z = (rng() - 0.5) * 620;
-      if (Math.abs(x) < 104 && z > -112 && z < 44) continue;
-      if (Math.hypot(x - CITADEL_CENTER.x, z - CITADEL_CENTER.z) < 58) continue;
-      if (isRoadSurface(x, z, 8)) continue;
+    for (let i = 0; i < bCount * 4 && bi < bCount; i++) {
+      const x = (rng() - 0.5) * 900, z = (rng() - 0.5) * 900;
+      if (Math.abs(x) < 108 && z > -114 && z < 48) continue;
+      if (Math.hypot(x - CITADEL_CENTER.x, z - CITADEL_CENTER.z) < 62) continue;
+      if (Math.hypot(x + 10, z - 204) < 22) continue; // keep spawn cliff edge totally clear!
+      if (isRoadSurface(x, z, 11)) continue;
       const y = naturalTerrainHeight(x, z);
-      if (y < WATER_Y - 1.2 || y > 90) continue;
-      const s = 1.6 + rng() * 5.2;
-      v.set(x, y + s * 0.16, z);
-      q.setFromEuler(new THREE.Euler(rng() * 0.6, rng() * 6.28, rng() * 0.6));
-      sc.set(s * (0.8 + rng() * 0.6), s * (0.5 + rng() * 0.5), s * (0.8 + rng() * 0.6));
+      if (y < WATER_Y - 0.6 || y > 95) continue;
+      const s = 1.6 + rng() * 4.8;
+      const sx = s * (0.85 + rng() * 0.45);
+      const sy = s * (0.55 + rng() * 0.45);
+      const sz = s * (0.85 + rng() * 0.45);
+      v.set(x, y + sy * 0.22, z);
+      q.setFromEuler(new THREE.Euler(rng() * 0.5, rng() * 6.28, rng() * 0.5));
+      sc.set(sx, sy, sz);
       m4.compose(v, q, sc);
       bInst.setMatrixAt(bi++, m4);
+      colliders.push({ x, z, r: Math.max(sx, sz) * 0.72 });
     }
     bInst.count = bi;
     bInst.instanceMatrix.needsUpdate = true;
@@ -1180,8 +1188,20 @@ export function buildWorld(scene, texBank, renderer) {
       }
     }
     const m3 = (x, y) => [lerp(x[0], y[0], f), lerp(x[1], y[1], f), lerp(x[2], y[2], f)];
-    const top = m3(A.top, B.top), mid = m3(A.mid, B.mid), hor = m3(A.hor, B.hor);
-    const sc = m3(A.sun, B.sun), hS = m3(A.hSky, B.hSky), hG = m3(A.hGnd, B.hGnd), fg = m3(A.fog, B.fog);
+    let top = m3(A.top, B.top), mid = m3(A.mid, B.mid), hor = m3(A.hor, B.hor);
+    let sc = m3(A.sun, B.sun), hS = m3(A.hSky, B.hSky), hG = m3(A.hGnd, B.hGnd), fg = m3(A.fog, B.fog);
+    let baseFogD = lerp(A.fogD, B.fogD, f);
+    if (world.activeTheme && world.activeTheme.id !== 'vanguard') {
+      const th = world.activeTheme;
+      const tb = th.id === 'astraia' || th.id === 'neon' || th.id === 'voidrift' ? 0.88 : 0.65;
+      const blend3 = (a, b) => [lerp(a[0], b[0], tb), lerp(a[1], b[1], tb), lerp(a[2], b[2], tb)];
+      top = blend3(top, th.sky.top);
+      mid = blend3(mid, th.sky.mid);
+      hor = blend3(hor, th.sky.hor);
+      sc  = blend3(sc,  th.sky.sun);
+      fg  = blend3(fg,  th.fog);
+      baseFogD = th.fogD || baseFogD;
+    }
     const elev = lerp(A.elev, B.elev, f);
     const az = lerp(A.az, B.az, f);
 
@@ -1217,8 +1237,8 @@ export function buildWorld(scene, texBank, renderer) {
     hemi.intensity = lerp(A.hI, B.hI, f) * (1.0 + cloudDark * 0.15);
 
     fog.color.setRGB(fg[0] * fogDark, fg[1] * fogDark, fg[2] * fogDark);
-    const fogMult = weatherMode === 'fog' ? 2.45 : isRain ? 1.55 : weatherMode === 'cloudy' ? 1.15 : 1.0;
-    fog.density = lerp(fog.density, lerp(A.fogD, B.fogD, f) * fogMult, Math.min(1, dt * 1.2));
+    const fogMult = weatherMode === 'fog' ? 2.2 : isRain ? 1.45 : weatherMode === 'cloudy' ? 1.15 : 1.0;
+    fog.density = lerp(fog.density, baseFogD * fogMult, Math.min(1, dt * 1.2));
 
     // Update sky PBR reflection environment map (cheap cached update!)
     scene.environment = texBank.updateEnvironment(top, mid, hor, hG, tmpSunDir);
@@ -1339,6 +1359,31 @@ export function buildWorld(scene, texBank, renderer) {
     }
     if (flashAmt > 0) flashAmt = Math.max(0, flashAmt - dt * 4.5);
     return flashAmt;
+  };
+
+  /* Live World / Universe Theme Switcher (supports all 10 worlds!) */
+  world.activeTheme = null;
+  world.applyWorldTheme = (wCfg) => {
+    if (!wCfg) return;
+    world.activeTheme = wCfg;
+    paintTerrainColors(wCfg.terrain);
+    waterMat.uniforms.uDeepCol.value.setRGB(...wCfg.water.deep);
+    waterMat.uniforms.uShalCol.value.setRGB(...wCfg.water.shallow);
+    waterMat.uniforms.uEmissive.value = wCfg.water.emissive || 0;
+    moonMat.emissive.setHex(wCfg.moonColor || 0x9fb8d8);
+    moonGroup.scale.setScalar(wCfg.moonScale || 1.0);
+    if (world.treeInstances) {
+      world.treeInstances.forEach((im) => { im.visible = wCfg.treesVisible !== false; });
+    }
+    const wfHide = wCfg.id === 'canyon' || wCfg.id === 'helios' || wCfg.id === 'astraia';
+    for (const w of wfMeshes) {
+      w.mesh.visible = !wfHide;
+      if (wCfg.lava) { w.mat.color.setRGB(1.0, 0.36, 0.04); w.mat.emissive.setRGB(1.0, 0.28, 0.02); w.mat.emissiveIntensity = 1.45; w.mat.opacity = 0.96; }
+      else if (wCfg.id === 'voidrift') { w.mat.color.setRGB(0.45, 0.95, 1.0); w.mat.emissive.setRGB(0.18, 0.92, 0.95); w.mat.emissiveIntensity = 0.85; w.mat.opacity = 0.88; }
+      else if (wCfg.id === 'neon') { w.mat.color.setRGB(0.75, 0.55, 1.0); w.mat.emissive.setRGB(0.45, 0.25, 0.95); w.mat.emissiveIntensity = 0.55; w.mat.opacity = 0.85; }
+      else { w.mat.color.setRGB(1, 1, 1); w.mat.emissive.setHex(0x5ea8bd); w.mat.emissiveIntensity = 0.28; w.mat.opacity = 0.82; }
+    }
+    for (const sp of wfMistObjs) sp.visible = !wfHide;
   };
 
   /* Graphics quality scaling hook (Low / Medium / High / Ultra) */

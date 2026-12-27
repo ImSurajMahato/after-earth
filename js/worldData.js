@@ -8,7 +8,7 @@ export const CITY_Y = 6.0;
 export const CITADEL_Y = 11.5;
 export const CITADEL_CENTER = { x: 0, z: -158 };
 export const OVERLOOK_POS = { x: -10, z: 204 };
-export const WORLD_LIMIT = 540;
+export const WORLD_LIMIT = 960;
 
 /* Curved turquoise river centerline running west -> south canyon -> east -> north chasm */
 export const RIVER_PTS = [
@@ -97,6 +97,15 @@ export const ROAD_NODES = {
   wbE: { x: -94,  z: -24, y: 6.0, kind: 'bridge' },
   wbW: { x: -196, z: -24, y: 7.5, kind: 'park' },
   wpN: { x: -214, z: 18,  y: 9.2, kind: 'park' },
+
+  // Expanded Outer Highway Loop (massive open world!)
+  hwE1: { x: 180,  z: 32,   y: 9.0,  kind: 'highway' },
+  hwE2: { x: 250,  z: -80,  y: 11.5, kind: 'highway' },
+  hwN1: { x: 180,  z: -290, y: 12.0, kind: 'highway' },
+  hwN2: { x: -180, z: -290, y: 12.5, kind: 'highway' },
+  hwW1: { x: -280, z: -120, y: 13.0, kind: 'highway' },
+  hwS1: { x: -220, z: 185,  y: 22.0, kind: 'highway' },
+  hwS2: { x: -90,  z: 245,  y: 27.5, kind: 'highway' },
 };
 
 /* Undirected segments for rendering + GPS pathfinding */
@@ -138,6 +147,17 @@ export const ROAD_EDGES = [
   { a: 'wM',  b: 'wbE', w: 11.0, bridge: false, curb: true },
   { a: 'wbE', b: 'wbW', w: 11.0, bridge: true,  curb: true, label: 'West Cascade Bridge' },
   { a: 'wbW', b: 'wpN', w: 8.5,  bridge: false, curb: false },
+
+  // Expanded Highway Loop connecting outer sectors
+  { a: 'eS',   b: 'hwE1', w: 11.0, bridge: true,  curb: false },
+  { a: 'hwE1', b: 'hwE2', w: 11.0, bridge: false, curb: false },
+  { a: 'hwE2', b: 'hwN1', w: 11.0, bridge: false, curb: false },
+  { a: 'hwN1', b: 'hwN2', w: 11.0, bridge: false, curb: false },
+  { a: 'hwN2', b: 'hwW1', w: 11.0, bridge: false, curb: false },
+  { a: 'hwW1', b: 'wbW',  w: 10.5, bridge: true,  curb: false },
+  { a: 'wpN',  b: 'hwS1', w: 10.0, bridge: true,  curb: false },
+  { a: 'hwS1', b: 'hwS2', w: 10.0, bridge: false, curb: false },
+  { a: 'hwS2', b: 'ov0',  w: 10.0, bridge: false, curb: false },
 ];
 
 /* Build adjacency map for A* GPS */
@@ -178,11 +198,14 @@ export const POIS = [
   { id: 'overlook', name: 'Overlook Ridge',      type: 'vista',    x: -10,  z: 204, desc: 'Cliffside recon vantage & ATLAS X4 pullout.' },
   { id: 'bridge',   name: 'South Arch Bridge',   type: 'landmark', x: 0,    z: 86,  desc: 'Steel span crossing the turquoise canyon.' },
   { id: 'plaza',    name: 'Vanguard Plaza',      type: 'shop',     x: -32,  z: 4,   desc: 'Downtown towers, café terrace & APEX GT-R.' },
-  { id: 'garage',   name: 'Meridian Auto Garage',type: 'garage',   x: 32,   z: 4,   desc: 'Repair, repaint & swap your vehicles [E].' },
+  { id: 'garage',   name: 'Meridian Auto Garage',type: 'garage',   x: 32,   z: 4,   desc: 'Repair, repaint & swap your vehicles [E/G].' },
   { id: 'petrol',   name: 'Helios Fuel Station', type: 'fuel',     x: 32,   z: -52, desc: 'Refuel & boost recharge canopy.' },
   { id: 'clinic',   name: 'Aegis Medical Clinic',type: 'clinic',   x: -32,  z: -52, desc: 'Emergency trauma bay — full heal [E].' },
   { id: 'citadel',  name: 'Research Facility',   type: 'mission',  x: 0,    z: -148,desc: 'Citadel lobby & lost signal core [E].' },
   { id: 'westpark', name: 'West Cascade Park',   type: 'vista',    x: -196, z: -24, desc: 'Scenic overlook beside the giant waterfalls.' },
+  { id: 'eastloop', name: 'East Highway Depot',  type: 'landmark', x: 250,  z: -80, desc: 'Expanded outer highway cargo outpost.' },
+  { id: 'northhw',  name: 'North Alpine Pass',   type: 'vista',    x: 0,    z: -290,desc: 'High mountain pass behind the Citadel.' },
+  { id: 'westcamp', name: 'Canyon Outpost',      type: 'shop',     x: -220, z: 185, desc: 'South-west highway ridge & ambush zone.' },
 ];
 
 /* Distance from point to river centerline */
@@ -225,10 +248,10 @@ export function naturalTerrainHeight(x, z) {
   const southRidge = smoothstep(154, 198, z);
   let ledgeH = 34.0 + (n2 - 0.5) * 3.0;
   // Flat overlook vantage deck right where player spawns (-10, 204)
-  const ovFlat = 1 - smoothstep(12, 28, Math.hypot(x + 10, z - 208));
+  const ovFlat = 1 - smoothstep(14, 30, Math.hypot(x + 10, z - 208));
   ledgeH = lerp(ledgeH, 34.0, ovFlat);
-  // Higher craggy flanking ridges on far left/right of overlook (frames Screenshot 1!)
-  const sideFrame = smoothstep(28, 115, Math.abs(x + 10));
+  // Higher craggy flanking ridges on far left/right of overlook
+  const sideFrame = smoothstep(34, 125, Math.abs(x + 10));
   ledgeH += sideFrame * 18 * smoothstep(170, 230, z);
   h = lerp(h, Math.max(h, ledgeH), southRidge);
 
@@ -236,23 +259,23 @@ export function naturalTerrainHeight(x, z) {
   const wpD = Math.hypot(x + 200, z + 18);
   h = lerp(h, 7.6, 1 - smoothstep(22, 42, wpD));
 
-  // Flanking forested cliff walls east & west (for waterfalls!)
-  const westWall = smoothstep(185, 255, -x) * (1 - smoothstep(200, 320, Math.abs(z)));
+  // Flanking forested cliff walls east & west (pushed out wider for highway!)
+  const westWall = smoothstep(320, 420, -x) * (1 - smoothstep(260, 400, Math.abs(z)));
   h += westWall * (32 + n1 * 18);
-  const eastWall = smoothstep(165, 240, x) * (1 - smoothstep(220, 340, Math.abs(z)));
+  const eastWall = smoothstep(300, 410, x) * (1 - smoothstep(280, 420, Math.abs(z)));
   h += eastWall * (28 + n1 * 18);
 
-  // Sharp ridged alpine snow-capped mountain ring far out (craggy Dolomites/Alps silhouettes!)
+  // Sharp ridged alpine snow-capped mountain ring far out (expanded to 420..820!)
   const d = Math.hypot(x, z * 0.92);
-  const mtnRing = smoothstep(285, 530, d);
-  const ridgeBase = 1.0 - Math.abs(fbm2(x * 0.0095 + 2.4, z * 0.0095 - 3.1, 4) * 2.0 - 1.0);
-  const crag = 1.0 - Math.abs(fbm2(x * 0.025 + 6.1, z * 0.025 + 1.9, 3) * 2.0 - 1.0);
-  h += mtnRing * (24 + Math.pow(ridgeBase, 1.8) * 145 + crag * 28);
+  const mtnRing = smoothstep(420, 820, d);
+  const ridgeBase = 1.0 - Math.abs(fbm2(x * 0.008 + 2.4, z * 0.008 - 3.1, 4) * 2.0 - 1.0);
+  const crag = 1.0 - Math.abs(fbm2(x * 0.022 + 6.1, z * 0.022 + 1.9, 3) * 2.0 - 1.0);
+  h += mtnRing * (28 + Math.pow(ridgeBase, 1.8) * 165 + crag * 30);
 
   // Iconic sharp jagged peaks in NW and NE framing Citadel & Moon
-  const nwPeak = Math.exp(-((x + 255) ** 2 + (z + 400) ** 2) / (135 * 135)) * (135 + crag * 55);
-  const nePeak = Math.exp(-((x - 325) ** 2 + (z + 440) ** 2) / (145 * 145)) * (115 + crag * 45);
-  const farPeak = Math.exp(-((x + 20) ** 2 + (z + 510) ** 2) / (130 * 130)) * (95 + crag * 40);
+  const nwPeak = Math.exp(-((x + 360) ** 2 + (z + 520) ** 2) / (175 * 175)) * (155 + crag * 55);
+  const nePeak = Math.exp(-((x - 410) ** 2 + (z + 560) ** 2) / (185 * 185)) * (135 + crag * 45);
+  const farPeak = Math.exp(-((x + 20) ** 2 + (z + 650) ** 2) / (180 * 180)) * (115 + crag * 40);
   h += nwPeak + nePeak + farPeak;
 
   // Carve winding river gorge smoothly down below WATER_Y (1.6 m)
@@ -263,15 +286,15 @@ export function naturalTerrainHeight(x, z) {
     h = lerp(h, -3.2, gorge * (1 - Math.max(cityMask, citMask) * 0.95));
   }
 
-  // Smooth mountain access road bed into the terrain!
-  for (let i = 0; i < 4; i++) {
-    const e = ROAD_EDGES[i];
+  // Smooth non-bridge road beds into the terrain!
+  for (const e of ROAD_EDGES) {
+    if (e.bridge) continue;
     const na = ROAD_NODES[e.a], nb = ROAD_NODES[e.b];
     const r = distToSegmentSq(x, z, na.x, na.z, nb.x, nb.z);
     const dist = Math.sqrt(r.d2);
-    if (dist < 16) {
+    if (dist < 18) {
       const roadY = lerp(na.y, nb.y, r.t);
-      const blend = 1 - smoothstep(5.5, 15.5, dist);
+      const blend = 1 - smoothstep(5.5, 17.5, dist);
       h = lerp(h, roadY - 0.08, blend);
     }
   }
