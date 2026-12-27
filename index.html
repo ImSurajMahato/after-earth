@@ -42,6 +42,15 @@
   .lbRow { display:flex; gap:8px; padding:5px 0; font-size:13px; border-bottom:1px solid rgba(120,160,255,0.1); }
   .lbRow .rk { color:#29d7ff; width:22px; } .lbRow .nm { flex:1; color:#dfe7ff; } .lbRow .sc { color:#ffd166; }
   .lbRow.dim { color:#8b93b8; }
+  .setRow { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13px; color:#cfe0ff; }
+  .setRow .setLabel { letter-spacing:0.08em; }
+  .setRow input[type=range] { width:150px; accent-color:#29d7ff; }
+  .setRow input[type=checkbox] { width:18px; height:18px; accent-color:#29d7ff; }
+  .segRow { display:flex; gap:6px; }
+  .seg { font-size:11px; padding:5px 10px; border:1px solid rgba(120,160,255,0.3); border-radius:99px; color:#aeb9e8; cursor:pointer; }
+  .seg:has(input:checked) { border-color:#29d7ff; color:#eaf4ff; background:rgba(41,215,255,0.12); }
+  .seg input { display:none; }
+  .row2 { display:flex; gap:10px; align-items:center; }
   .controls { display:flex; gap:22px; font-size:12px; color:#8b93b8; flex-wrap:wrap; justify-content:center; }
   .controls b { color:#cfe6ff; margin-right:5px; }
 
@@ -72,7 +81,7 @@
   #barHp .fill { background:linear-gradient(90deg,#51e07a,#7df3ff); }
   #statusRow { display:flex; gap:10px; margin-top:8px; font-size:11px; color:#8b93b8; }
   #camLabel { color:#29d7ff; border:1px solid rgba(41,215,255,0.4); border-radius:6px; padding:1px 7px; }
-  #minimap { position:fixed; top:16px; right:16px; width:184px; height:184px; border-radius:14px; border:1px solid rgba(120,160,255,0.3); }
+  #minimap { position:fixed; top:16px; right:16px; width:190px; height:190px; border-radius:50%; border:1px solid rgba(120,160,255,0.35); box-shadow:0 0 24px rgba(41,215,255,0.15); }
   #banner { position:fixed; top:11vh; left:0; width:100%; text-align:center; font-size:min(4vw,30px); letter-spacing:0.3em; color:#eaf4ff;
     text-shadow:0 0 30px rgba(41,215,255,0.5); opacity:0; transition:opacity .8s; text-transform:uppercase; }
   #objective { position:fixed; top:calc(11vh + 42px); left:0; width:100%; text-align:center; font-size:14px; letter-spacing:0.1em; color:#ffd166; }
@@ -98,6 +107,15 @@
   #endStats,#deathStats { color:#aeb9e8; font-size:15px; line-height:1.8; text-align:center; }
   #pause .col { display:flex; flex-direction:column; gap:10px; width:260px; }
   .dim { color:#8b93b8; }
+  .setRow { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13px; color:#cfe0ff; }
+  .setRow .setLabel { letter-spacing:0.08em; }
+  .setRow input[type=range] { width:150px; accent-color:#29d7ff; }
+  .setRow input[type=checkbox] { width:18px; height:18px; accent-color:#29d7ff; }
+  .segRow { display:flex; gap:6px; }
+  .seg { font-size:11px; padding:5px 10px; border:1px solid rgba(120,160,255,0.3); border-radius:99px; color:#aeb9e8; cursor:pointer; }
+  .seg:has(input:checked) { border-color:#29d7ff; color:#eaf4ff; background:rgba(41,215,255,0.12); }
+  .seg input { display:none; }
+  .row2 { display:flex; gap:10px; align-items:center; }
 </style>
 </head>
 <body>
@@ -114,7 +132,7 @@
     <div class="vrow"><span>HP</span><div class="track" id="barHp"><div class="fill"></div></div></div>
     <div id="statusRow"><span id="camLabel">TPP</span><span id="meters">M1</span><span>DIST <b id="distVal">--</b></span></div>
   </div>
-  <canvas id="minimap" width="184" height="184"></canvas>
+  <canvas id="minimap" width="190" height="190"></canvas>
   <div id="banner"></div>
   <div id="objective"></div>
   <div id="crosshair"></div>
@@ -137,7 +155,7 @@
     You are Recon Officer <span class="accent">ARIA-7</span>, with your AI unit <span class="accent">OM-8</span>.<br>
     Find the signal. Survive the Shades. Save whoever is left.
   </div>
-  <button id="btnBegin" class="btn">Begin Mission</button>
+  <div class="row2"><button id="btnBegin" class="btn">Begin Mission</button><button id="btnSettings" class="btn ghost">Settings</button></div>
   <div id="authPanel" class="glass">
     <label>Pilot ID</label><input id="authUser" placeholder="e.g. aria_7" maxlength="16" autocomplete="off">
     <label>Passcode</label><input id="authPass" type="password" placeholder="6+ characters">
@@ -153,20 +171,44 @@
     <div id="lbList"><div class="lbRow dim">Loading...</div></div>
   </div>
   <div class="controls">
-    <span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span>
+    <span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span><span><b>C</b> crouch</span>
     <span><b>Space</b> jump</span><span><b>Click</b> fire</span><span><b>RMB</b> aim</span>
-    <span><b>V</b> TPP / FPP</span><span><b>E</b> interact</span><span><b>Tab</b> ranks</span><span><b>Esc</b> pause</span>
+    <span><b>V</b> camera cycle</span><span><b>E</b> interact</span><span><b>Tab</b> ranks</span><span><b>Esc</b> pause</span>
   </div>
 </div>
 
 <div id="userBadge" class="glass"></div>
 <div id="intro"></div>
 
+<div id="settings" class="overlay" style="z-index:31">
+  <h2>Settings</h2>
+  <div class="glass" style="padding:20px;display:flex;flex-direction:column;gap:13px;width:min(330px,92vw)">
+    <div class="setRow"><span class="setLabel">Camera</span>
+      <div class="segRow">
+        <label class="seg"><input type="radio" name="camOpt" value="tpp">TPP</label>
+        <label class="seg"><input type="radio" name="camOpt" value="tppfar">TPP FAR</label>
+        <label class="seg"><input type="radio" name="camOpt" value="fpp">FPP</label>
+      </div>
+    </div>
+    <div class="setRow"><span class="setLabel">Mouse speed</span><input id="setSens" type="range" min="0.4" max="2.5" step="0.1"></div>
+    <div class="setRow"><span class="setLabel">Invert Y</span><input id="setInvert" type="checkbox"></div>
+    <div class="setRow"><span class="setLabel">Sound</span><input id="setSound" type="checkbox"></div>
+    <div class="setRow"><span class="setLabel">Volume</span><input id="setVol" type="range" min="0" max="1" step="0.05"></div>
+    <button id="setQual" class="btn small">Quality: HIGH</button>
+    <button id="setClose" class="btn ghost small">Close</button>
+  </div>
+  <div class="controls" style="max-width:560px">
+    <span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>C</b> crouch</span><span><b>Space</b> jump</span>
+    <span><b>Click</b> fire</span><span><b>RMB</b> aim</span><span><b>V</b> camera cycle</span><span><b>E</b> interact</span><span><b>Esc</b> pause</span>
+  </div>
+</div>
+
 <div id="pause" class="overlay">
   <h2>Paused</h2>
   <div class="col">
     <button id="btnResume" class="btn">Resume</button>
-    <button id="btnCam" class="btn ghost">Switch TPP / FPP</button>
+    <button id="btnCam" class="btn ghost">Switch Camera (V)</button>
+    <button id="btnSettings2" class="btn ghost">Settings</button>
     <button id="btnQual" class="btn ghost">Quality: HIGH</button>
     <button id="btnSaveNow" class="btn ghost">Save Now</button>
     <button id="btnLogout" class="btn ghost">Sign Out</button>

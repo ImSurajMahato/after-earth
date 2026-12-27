@@ -8,7 +8,7 @@ import {api} from './js/net.js';
 
 /* ================= boot ================= */
 const canvas=document.getElementById('c');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
 let quality='high';
 function applyQuality(){
   const pr=Math.min(window.devicePixelRatio||1,quality==='high'?1.5:1);
@@ -104,19 +104,22 @@ document.addEventListener('mouseup',e=>{if(e.button===2)aiming=false;});
 document.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('mousemove',e=>{
   if(document.pointerLockElement!==canvas)return;
-  const sens=aiming?0.0013:0.0023;
+  const sens=(aiming?0.0013:0.0023)*settings.sens;
   camYaw-=e.movementX*sens;
-  camPitch=clamp(camPitch-e.movementY*sens,-1.15,1.15);
+  const dy=e.movementY*sens*(settings.invertY?-1:1);
+  camPitch=clamp(camPitch-dy,-1.15,1.15);
 });
 
-function toggleCam(){
-  camMode=camMode==='tpp'?'fpp':'tpp';
-  bodyRig.group.visible=camMode==='tpp';
+const CAM_ORDER=['tpp','tppfar','fpp'];
+function applyCam(m){
+  camMode=m;
+  bodyRig.group.visible=camMode!=='fpp';
   fpp.group.visible=camMode==='fpp';
   document.getElementById('crosshair').style.display=camMode==='fpp'?'block':'none';
-  document.getElementById('camLabel').textContent=camMode==='tpp'?'TPP':'FPP';
+  document.getElementById('camLabel').textContent=camMode==='fpp'?'FPP':(camMode==='tppfar'?'TPP FAR':'TPP');
   Sfx.ui();
 }
+function toggleCam(){applyCam(CAM_ORDER[(CAM_ORDER.indexOf(camMode)+1)%3]);}
 function setPaused(on){
   paused=on;
   document.getElementById('pause').style.display=on?'flex':'none';
@@ -378,40 +381,42 @@ $('btnGuest').addEventListener('click',()=>{
 /* ================= minimap ================= */
 const mm=$('minimap'),mmx=mm.getContext('2d');
 function drawMinimap(){
-  const S=mm.width,range=340,k=S/(range*2);
+  const S=mm.width,range=300,k=(S/2-4)/range;
   mmx.clearRect(0,0,S,S);
-  mmx.fillStyle='rgba(10,8,24,0.85)';mmx.fillRect(0,0,S,S);
-  const cx=S/2,cz=S/2;
-  const W2M=(x,z)=>[cx+(x-player.pos.x)*k,cz+(z-player.pos.z)*k];
-  /* roads */
-  mmx.strokeStyle='rgba(90,110,180,0.5)';mmx.lineWidth=3;
+  mmx.save();
+  mmx.beginPath();mmx.arc(S/2,S/2,S/2-3,0,7);mmx.clip();
+  mmx.fillStyle='rgba(10,8,26,0.88)';mmx.fillRect(0,0,S,S);
+  /* rotate map with the camera: heading always points up, GTA-style */
+  mmx.translate(S/2,S/2);mmx.rotate(camYaw);
+  const W2M=(x,z)=>[(x-player.pos.x)*k,(z-player.pos.z)*k];
+  mmx.strokeStyle='rgba(90,110,190,0.55)';mmx.lineWidth=3;
   for(const s of [-111,-37,37,111]){
     let p=W2M(s,-235);mmx.beginPath();mmx.moveTo(p[0],p[1]);p=W2M(s,235);mmx.lineTo(p[0],p[1]);mmx.stroke();
     p=W2M(-235,s);mmx.beginPath();mmx.moveTo(p[0],p[1]);p=W2M(235,s);mmx.lineTo(p[0],p[1]);mmx.stroke();
   }
-  /* buildings */
-  mmx.fillStyle='rgba(40,34,80,0.9)';
+  mmx.fillStyle='rgba(48,40,92,0.95)';
   for(const b of world.buildingsInfo){const p=W2M(b.x,b.z);mmx.fillRect(p[0]-b.w*k/2,p[1]-b.d*k/2,b.w*k,b.d*k);}
-  /* domes */
-  mmx.fillStyle='rgba(110,220,255,0.5)';
+  mmx.fillStyle='rgba(110,220,255,0.55)';
   for(const d of world.domes){const p=W2M(d.x,d.z);mmx.beginPath();mmx.arc(p[0],p[1],15*k,0,7);mmx.fill();}
-  /* tower */
   {const p=W2M(0,-205);mmx.fillStyle='#E11D48';mmx.fillRect(p[0]-2,p[1]-2,4,4);}
-  /* beacons */
   for(const b of world.beacons){const p=W2M(b.x,b.z);mmx.fillStyle='#ffd166';mmx.beginPath();mmx.arc(p[0],p[1],3,0,7);mmx.fill();}
-  /* shards */
   world.shards.forEach(s=>{if(!s.taken){const p=W2M(s.x,s.z);mmx.fillStyle='#7df3ff';mmx.fillRect(p[0]-2,p[1]-2,4,4);}});
-  /* creatures */
   for(const c of creatures){if(c.dead)continue;const p=W2M(c.group.position.x,c.group.position.z);mmx.fillStyle='#ff2d55';mmx.beginPath();mmx.arc(p[0],p[1],2.5,0,7);mmx.fill();}
-  /* survivors */
   for(const s of survivors){const p=W2M(s.group.position.x,s.group.position.z);mmx.fillStyle='#9fe8b0';mmx.fillRect(p[0]-1.5,p[1]-1.5,3,3);}
-  /* target ring */
   const tgt=missionTarget();
-  if(tgt){const p=W2M(tgt.x,tgt.z);mmx.strokeStyle='#ffd166';mmx.lineWidth=1.5;mmx.beginPath();mmx.arc(p[0],p[1],6+Math.sin(performance.now()*0.005)*2,0,7);mmx.stroke();}
-  /* player arrow */
-  mmx.save();mmx.translate(cx,cz);mmx.rotate(-camYaw+Math.PI);
-  mmx.fillStyle='#29d7ff';mmx.beginPath();mmx.moveTo(0,-7);mmx.lineTo(5,6);mmx.lineTo(0,3);mmx.lineTo(-5,6);mmx.closePath();mmx.fill();
+  if(tgt){
+    let p=W2M(tgt.x,tgt.z);const d=Math.hypot(p[0],p[1]);const lim=S/2-14;
+    if(d>lim){p=[p[0]/d*lim,p[1]/d*lim];}
+    mmx.strokeStyle='#ffd166';mmx.lineWidth=2;mmx.beginPath();mmx.arc(p[0],p[1],6,0,7);mmx.stroke();
+  }
   mmx.restore();
+  mmx.save();mmx.translate(S/2,S/2);
+  mmx.fillStyle='#29d7ff';mmx.beginPath();mmx.moveTo(0,-8);mmx.lineTo(5.5,7);mmx.lineTo(0,4);mmx.lineTo(-5.5,7);mmx.closePath();mmx.fill();
+  mmx.restore();
+  const nx=S/2+Math.sin(camYaw)*(S/2-12),ny=S/2-Math.cos(camYaw)*(S/2-12);
+  mmx.fillStyle='#ffd166';mmx.font='bold 11px sans-serif';mmx.textAlign='center';mmx.textBaseline='middle';
+  mmx.fillText('N',nx,ny);
+  mmx.strokeStyle='rgba(120,160,255,0.45)';mmx.lineWidth=2;mmx.beginPath();mmx.arc(S/2,S/2,S/2-3,0,7);mmx.stroke();
 }
 
 /* ================= end / death ================= */
@@ -439,6 +444,35 @@ $('btnRespawn').addEventListener('click',()=>{
   toast('Systems rebooted at drop zone. Get back out there.');
   canvas.requestPointerLock();
 });
+
+/* ================= settings ================= */
+const settings=Object.assign({sens:1,invertY:false,sound:true,vol:0.5,cam:'tpp',quality:'high'},JSON.parse(localStorage.getItem('ae_settings')||'{}'));
+function saveSettings(){localStorage.setItem('ae_settings',JSON.stringify(settings));}
+function applySound(){if(Sfx.master)Sfx.master.gain.value=settings.sound?settings.vol:0;}
+function applySettingsUI(){
+  document.querySelectorAll('input[name=camOpt]').forEach(r=>{r.checked=r.value===camMode;});
+  $('setSens').value=settings.sens;
+  $('setInvert').checked=settings.invertY;
+  $('setSound').checked=settings.sound;
+  $('setVol').value=settings.vol;
+  $('setQual').textContent='Quality: '+quality.toUpperCase();
+}
+function openSettings(on){
+  const el=$('settings');if(!el)return;
+  el.style.display=on?'flex':'none';
+  if(on){applySettingsUI();if(document.pointerLockElement===canvas)document.exitPointerLock();}
+}
+document.querySelectorAll('input[name=camOpt]').forEach(r=>r.addEventListener('change',()=>{if(r.checked){settings.cam=r.value;saveSettings();applyCam(r.value);}}));
+$('setSens').addEventListener('input',e=>{settings.sens=parseFloat(e.target.value);saveSettings();});
+$('setInvert').addEventListener('change',e=>{settings.invertY=e.target.checked;saveSettings();});
+$('setSound').addEventListener('change',e=>{settings.sound=e.target.checked;saveSettings();applySound();});
+$('setVol').addEventListener('input',e=>{settings.vol=parseFloat(e.target.value);saveSettings();applySound();});
+$('setQual').addEventListener('click',()=>{quality=quality==='high'?'low':'high';settings.quality=quality;saveSettings();applyQuality();applySettingsUI();});
+$('setClose').addEventListener('click',()=>openSettings(false));
+$('btnSettings').addEventListener('click',()=>openSettings(true));
+$('btnSettings2').addEventListener('click',()=>openSettings(true));
+quality=settings.quality||'high';applyQuality();
+applyCam(settings.cam||'tpp');
 
 /* ================= main loop ================= */
 const clock=new THREE.Clock();
@@ -469,7 +503,8 @@ function updatePlayer(dt){
   const fwdIn=(keys['KeyW']?1:0)-(keys['KeyS']?1:0);
   const strIn=(keys['KeyD']?1:0)-(keys['KeyA']?1:0);
   player.sprint=!!keys['ShiftLeft']&&player.energy>1;
-  const speed=player.sprint?10.5:6;
+  player.crouch=!!keys['KeyC'];
+  const speed=player.sprint?10.5:(player.crouch?3.2:6);
   let vx=0,vz=0;
   if(fwdIn||strIn){
     const s=Math.sin(camYaw),c=Math.cos(camYaw);
@@ -495,6 +530,7 @@ function updatePlayer(dt){
   player.walkT+=dt*(player.sprint?12:7)*player.speedF;
   bodyRig.setWalk(player.walkT,player.speedF);
   bodyRig.group.position.copy(player.pos);
+  bodyRig.group.scale.y=lerp(bodyRig.group.scale.y,player.crouch?0.78:1,dt*8);
   /* body faces move dir or camera */
   let targetYaw=camYaw+Math.PI;
   if(camMode==='tpp'&&player.moving&&!aiming)targetYaw=Math.atan2(vx,vz);
@@ -530,7 +566,7 @@ function updateCamera(dt){
     if(cine.t>=cine.dur){cine=null;document.getElementById('skipHint').style.display='none';}
     return;
   }
-  const eyeH=1.62;
+  const eyeH=player.crouch?0.95:1.62;
   if(camMode==='fpp'){
     camera.position.set(player.pos.x,player.pos.y+eyeH+(player.moving?Math.abs(Math.sin(player.walkT))*0.06:0),player.pos.z);
     camera.rotation.set(0,0,0);
@@ -540,7 +576,8 @@ function updateCamera(dt){
     fpp.group.position.y=player.moving?Math.sin(player.walkT)*0.02:0;
     fpp.group.position.z=lerp(fpp.group.position.z,muzzleT>0?0.08:0,dt*14);
   }else{
-    const back=aiming?2.4:3.8,side=aiming?0.85:0.7,up=1.9;
+    const far=camMode==='tppfar';
+    const back=aiming?2.4:(far?7.2:3.8),side=aiming?0.85:(far?1.1:0.7),up=far?2.9:1.9;
     const off=new THREE.Vector3(Math.sin(camYaw),0,Math.cos(camYaw)).multiplyScalar(back);
     const rightv=new THREE.Vector3(Math.cos(camYaw),0,-Math.sin(camYaw)).multiplyScalar(side);
     let cx=player.pos.x+off.x+rightv.x;
@@ -755,7 +792,7 @@ function startMissionRestored(){
   say([{who:'OM-8',text:'Welcome back, chief. Picking up exactly where we left off.'}]);
 }
 $('btnBegin').addEventListener('click',()=>{
-  Sfx.init();Sfx.resume();
+  Sfx.init();Sfx.resume();applySound();
   $('boot').style.display='none';
   canvas.requestPointerLock();
   playIntro();
