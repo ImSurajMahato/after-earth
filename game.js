@@ -722,7 +722,7 @@ function updatePlayer(dt){
     }
     player.pos.x=clamp(player.pos.x+dx*dt,-260,260);
     player.pos.z=clamp(player.pos.z+dz*dt,-290,290);
-    const targetFall=player.pos.y>70?-26:-5.5;
+    const targetFall=player.pos.y>70?-32:-6.8;
     player.vy=lerp(player.vy,targetFall,dt*1.4);
     player.pos.y+=player.vy*dt;
     const gy=terrainHeight(player.pos.x,player.pos.z);
@@ -732,6 +732,7 @@ function updatePlayer(dt){
       Sfx.tone(150,0.5,'sine',0.14);
       banner('LANDED - SURVIVE. KILL THEM ALL.');
       burst(player.pos.clone().add(new THREE.Vector3(0,0.6,0)),0xcbb7e8,26,9,0.9,0.8);
+      player.landT=0.9;player.flailT=0;bodyRig.stopFlail();
     }
     bodyRig.group.position.copy(player.pos);
     parachute.position.set(player.pos.x,player.pos.y,player.pos.z);
@@ -775,7 +776,8 @@ function updatePlayer(dt){
   player.walkT+=dt*(player.sprint?12:7)*player.speedF;
   bodyRig.setWalk(player.walkT,player.speedF);
   bodyRig.group.position.copy(player.pos);
-  bodyRig.group.scale.y=lerp(bodyRig.group.scale.y,player.crouch?0.78:1,dt*8);
+  if(player.landT>0)player.landT-=dt;
+  bodyRig.group.scale.y=lerp(bodyRig.group.scale.y,(player.landT>0)?0.68:(player.crouch?0.78:1),dt*10);
   /* body faces move dir or camera */
   let targetYaw=camYaw+Math.PI;
   if(camMode==='tpp'&&player.moving&&!aiming)targetYaw=Math.atan2(vx,vz);
@@ -1051,7 +1053,7 @@ async function playIntro(){
   el.innerHTML='';
   introRunning=false;
   /* v5: airship drop - you are left from the sky, PUBG style */
-  player.pos.set(0,240,260);player.vy=-6;player.onGround=false;
+  player.pos.set(0,210,260);player.vy=-8;player.onGround=false;
   dropMode=true;parachute.visible=true;airship.visible=true;airT=0;
   started=true;
   $('hud').style.display='block';
@@ -1115,7 +1117,7 @@ const airship=new THREE.Group();
   cab.position.set(4,-2.2,0);airship.add(cab);
 }
 airship.visible=false;scene.add(airship);
-let dropMode=false,airT=0;
+let dropMode=false,airT=0;let dayT=0.34;
 function updateAirship(dt){
   if(!airship.visible)return;
   airT+=dt;
@@ -1338,6 +1340,7 @@ function tick(){
     updateBuildables(t);
     updateNPCs(dt,t);
     updateWorldFX(dt,t);
+    dayT=(dayT+dt/480)%1;world.setDaylight(dayT);
     updateWeatherFX(dt);updateBursts(dt);
     if(world.sun){const su=world.sun;su.position.set(player.pos.x-160,player.pos.y+130,player.pos.z+80);su.target.position.copy(player.pos);}
     updateHUD(dt);
