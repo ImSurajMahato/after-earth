@@ -1,0 +1,354 @@
+/* AFTER EARTH — Citadel Protocol | Minimal Cinematic AAA UI */
+:root {
+  --bg: rgba(11, 16, 23, 0.72);
+  --bg-solid: rgba(10, 14, 20, 0.94);
+  --border: rgba(210, 228, 248, 0.22);
+  --text: #eef3f8;
+  --muted: #9eb0c4;
+  --accent: #38d2ff;
+  --gold: #ffce44;
+  --hp: #e63946;
+  --stam: #2ec4f1;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: #0c1118;
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  color: var(--text);
+}
+canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+/* Atmospheric screen effects */
+#vignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 2;
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(4, 7, 12, 0.52) 100%);
+}
+#dmgVignette {
+  position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0;
+  transition: opacity 0.16s ease;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(220, 38, 56, 0.52) 100%);
+}
+#lightningFlash {
+  position: fixed; inset: 0; pointer-events: none; z-index: 4; opacity: 0;
+  background: #dcecff; transition: opacity 0.08s;
+}
+#windshieldRain {
+  position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0;
+  background-image:
+    radial-gradient(2px 7px at 14% 22%, rgba(220,240,255,0.45), transparent),
+    radial-gradient(2px 9px at 31% 62%, rgba(220,240,255,0.38), transparent),
+    radial-gradient(2px 6px at 49% 18%, rgba(220,240,255,0.42), transparent),
+    radial-gradient(2px 8px at 72% 48%, rgba(220,240,255,0.40), transparent),
+    radial-gradient(2px 7px at 86% 29%, rgba(220,240,255,0.38), transparent),
+    radial-gradient(1.5px 5px at 22% 81%, rgba(220,240,255,0.35), transparent),
+    radial-gradient(2px 8px at 63% 77%, rgba(220,240,255,0.36), transparent);
+  transition: opacity 0.4s;
+}
+#lbTop, #lbBot {
+  position: fixed; left: 0; width: 100%; height: 0; background: #05070a;
+  z-index: 12; transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#lbTop { top: 0; } #lbBot { bottom: 0; }
+
+/* ---------- Main Menu (Full-Bleed Key Art) ---------- */
+#menu {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; align-items: center;
+  overflow: hidden;
+  background: #0c1118;
+}
+#menuBg {
+  position: absolute; inset: -3%;
+  background: url('./assets/menu_keyart.jpg') center/cover no-repeat;
+  animation: kenBurns 26s ease-in-out infinite alternate;
+  filter: saturate(1.04) contrast(1.03);
+}
+@keyframes kenBurns {
+  from { transform: scale(1.0) translate3d(0, 0, 0); }
+  to   { transform: scale(1.07) translate3d(-1.5%, -0.8%, 0); }
+}
+#menuScrim {
+  position: absolute; inset: 0;
+  background: linear-gradient(95deg, rgba(6, 10, 16, 0.90) 0%, rgba(8, 12, 19, 0.58) 44%, rgba(8, 12, 18, 0.14) 100%);
+}
+.menuContent {
+  position: relative; z-index: 2;
+  margin-left: clamp(32px, 7vw, 110px);
+  max-width: 520px;
+}
+.menuEyebrow {
+  font-size: 11px; letter-spacing: 0.42em; color: var(--accent);
+  text-transform: uppercase; margin-bottom: 10px; font-weight: 600;
+}
+.menuTitle {
+  font-size: clamp(46px, 6.2vw, 76px); font-weight: 800; line-height: 0.96;
+  letter-spacing: 0.10em; color: #f4f7fb;
+  text-shadow: 0 8px 34px rgba(0, 0, 0, 0.6);
+}
+.menuSub {
+  margin-top: 8px; font-size: 14px; letter-spacing: 0.36em;
+  color: rgba(235, 242, 250, 0.8); text-transform: uppercase;
+}
+.menuDesc {
+  margin-top: 18px; font-size: 14px; line-height: 1.65; color: #c4d1e0; max-width: 440px;
+}
+.menuButtons {
+  margin-top: 28px; display: flex; flex-direction: column; gap: 10px; width: 280px;
+}
+.btn {
+  cursor: pointer; border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(14, 20, 29, 0.68); backdrop-filter: blur(10px);
+  color: var(--text); font-size: 13px; letter-spacing: 0.22em; text-transform: uppercase;
+  font-weight: 600; padding: 13px 22px; text-align: left;
+  transition: all 0.18s ease;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.btn:hover {
+  background: rgba(56, 210, 255, 0.20); border-color: var(--accent);
+  transform: translateX(4px);
+}
+.btn.primary {
+  background: linear-gradient(95deg, rgba(22, 128, 178, 0.92), rgba(40, 180, 224, 0.88));
+  border-color: rgba(140, 232, 255, 0.65); color: #fff;
+}
+.btn.primary:hover {
+  background: linear-gradient(95deg, rgba(36, 152, 204, 0.98), rgba(66, 206, 246, 0.96));
+  box-shadow: 0 0 28px rgba(56, 210, 255, 0.32);
+}
+.btn.center { text-align: center; }
+.btn.sm { padding: 9px 14px; font-size: 11px; letter-spacing: 0.16em; }
+.btn.danger:hover { border-color: var(--hp); background: rgba(230, 57, 70, 0.24); }
+
+.menuFoot {
+  position: fixed; bottom: 20px; right: 28px; z-index: 2;
+  font-size: 11px; letter-spacing: 0.12em; color: rgba(220, 232, 245, 0.68);
+  text-align: right;
+}
+
+/* ---------- In-Game HUD (Directly Matches Screenshot 1 Layout!) ---------- */
+#hud { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+
+/* Top-Left Portrait + HP/Stamina + Mission */
+#hudTL { position: fixed; top: 18px; left: 20px; display: flex; flex-direction: column; gap: 12px; }
+.profileRow { display: flex; align-items: center; gap: 10px; }
+#portraitBox {
+  position: relative; width: 62px; height: 62px; border-radius: 50%;
+  border: 2.5px solid rgba(230, 240, 250, 0.78);
+  overflow: hidden; background: #141a22;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+}
+#portraitBox img { width: 100%; height: 100%; object-fit: cover; }
+.barsCol { display: flex; flex-direction: column; gap: 6px; min-width: 196px; }
+.statBar {
+  height: 11px; background: rgba(8, 12, 18, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  transform: skewX(-18deg); overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.statBar .fill { height: 100%; width: 100%; transition: width 0.18s ease-out; }
+#hpBar .fill { background: linear-gradient(90deg, #c62828, #f0484e); }
+#stamBar .fill { background: linear-gradient(90deg, #1b88c9, #39d8ff); height: 100%; }
+.statBar.sm { height: 8px; }
+.metaLine { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-shadow: 0 1px 4px rgba(0,0,0,0.9); }
+#lvlBadge { color: #f0f4fa; }
+#opName { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.14em; }
+
+#missionBox {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 6px 12px 6px 10px;
+  background: linear-gradient(90deg, rgba(8, 12, 18, 0.65), transparent);
+  border-left: 3px solid var(--gold);
+  text-shadow: 0 2px 6px rgba(0,0,0,0.92);
+}
+.mHead { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--gold); letter-spacing: 0.08em; text-transform: uppercase; }
+#missionObj { font-size: 13.5px; color: #f4f7fb; font-weight: 600; max-width: 300px; }
+#missionDist { font-size: 12px; color: #ffd966; font-weight: 700; }
+
+/* Top-Center Compass Ribbon */
+#compass {
+  position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+  width: min(390px, 44vw); height: 32px;
+  overflow: hidden;
+  background: linear-gradient(90deg, transparent, rgba(10, 14, 20, 0.50) 20%, rgba(10, 14, 20, 0.50) 80%, transparent);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+#compassTrack {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: rgba(242, 246, 252, 0.88);
+  text-shadow: 0 1px 4px rgba(0,0,0,0.95);
+}
+.cTick {
+  position: absolute; top: 8px; transform: translateX(-50%);
+  white-space: nowrap;
+}
+#compassMarker {
+  position: absolute; top: 2px; left: 50%; width: 10px; height: 10px;
+  margin-left: -5px; background: var(--gold); transform: rotate(45deg);
+  box-shadow: 0 0 8px rgba(255, 206, 68, 0.8);
+}
+
+/* Top-Right Circular Satellite Minimap */
+#hudTR { position: fixed; top: 18px; right: 20px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#minimap {
+  width: 176px; height: 176px; border-radius: 50%;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  pointer-events: auto; cursor: pointer;
+}
+#envPill {
+  background: rgba(10, 14, 20, 0.72); border: 1px solid var(--border);
+  border-radius: 99px; padding: 3px 12px; font-size: 11px; letter-spacing: 0.08em;
+  color: #dce7f2; backdrop-filter: blur(6px);
+}
+#fpsPill {
+  display: none; font-size: 10px; color: #7ef0a6; letter-spacing: 0.08em;
+  background: rgba(10, 14, 20, 0.75); padding: 2px 8px; border-radius: 4px;
+}
+
+/* Bottom-Left 4 Diamond Ability Slots (Screenshot 1!) */
+#abilities {
+  position: fixed; bottom: 26px; left: 28px;
+  display: flex; gap: 18px; align-items: center;
+}
+.abSlot {
+  position: relative; width: 46px; height: 46px;
+  transform: rotate(45deg);
+  background: rgba(12, 18, 26, 0.74);
+  border: 1.8px solid rgba(215, 232, 248, 0.52);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.abSlot.ready { border-color: rgba(130, 224, 255, 0.85); }
+.abSlot .cd {
+  position: absolute; bottom: 0; left: 0; width: 100%; height: 0%;
+  background: rgba(0, 0, 0, 0.68);
+}
+.abSlot svg { transform: rotate(-45deg); width: 22px; height: 22px; fill: #eef4fb; }
+.abKey {
+  position: absolute; bottom: -18px; left: 50%; transform: translateX(-50%);
+  font-size: 10px; font-weight: 700; color: #dfe9f4;
+  background: rgba(8, 12, 18, 0.8); padding: 0 5px; border-radius: 3px;
+}
+.abWrap { position: relative; }
+
+/* Bottom-Right Weapon Counter & Vehicle Speedometer */
+#hudBR { position: fixed; bottom: 22px; right: 24px; text-align: right; }
+#weaponBox {
+  display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.92);
+}
+.wpnRow { display: flex; align-items: center; gap: 12px; }
+#ammoNow { font-size: 30px; font-weight: 700; letter-spacing: 0.04em; color: #f6f9fc; }
+#ammoSep { color: rgba(255,255,255,0.45); font-size: 22px; margin: 0 4px; }
+#ammoRes { font-size: 19px; color: #c4d2e0; font-weight: 600; }
+#wpnName { font-size: 10px; letter-spacing: 0.22em; color: var(--muted); text-transform: uppercase; }
+#ammoBar { width: 148px; height: 3px; background: rgba(255,255,255,0.18); border-radius: 2px; overflow: hidden; }
+#ammoBar > div { height: 100%; width: 100%; background: var(--accent); transition: width 0.1s; }
+
+#speedoBox {
+  display: none; flex-direction: column; align-items: flex-end; gap: 4px;
+  background: rgba(10, 14, 20, 0.72); border: 1px solid var(--border);
+  padding: 10px 16px; border-radius: 6px; backdrop-filter: blur(8px);
+}
+.spdTop { display: flex; align-items: baseline; gap: 8px; }
+#spdVal { font-size: 38px; font-weight: 800; letter-spacing: 0.02em; line-height: 1; }
+#spdUnit { font-size: 11px; color: var(--muted); letter-spacing: 0.14em; }
+#gearBadge {
+  font-size: 14px; font-weight: 800; color: #0a1018; background: var(--accent);
+  padding: 1px 7px; border-radius: 3px; margin-left: 6px;
+}
+#rpmTrack { width: 158px; height: 4px; background: rgba(255,255,255,0.16); border-radius: 2px; overflow: hidden; }
+#rpmFill { height: 100%; width: 20%; background: linear-gradient(90deg, #38d2ff, #ffd24c 72%, #ff3b52); }
+.vehMeta { font-size: 10px; color: var(--muted); letter-spacing: 0.12em; display: flex; gap: 10px; }
+
+/* Crosshair & Interaction Prompts */
+#crosshair {
+  display: none; position: fixed; left: 50%; top: 50%;
+  width: 20px; height: 20px; margin: -10px 0 0 -10px; pointer-events: none; z-index: 10;
+}
+#crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(242, 248, 255, 0.92); box-shadow: 0 0 3px #000; }
+#crosshair::before { left: 9px; top: 2px; width: 2px; height: 16px; }
+#crosshair::after { top: 9px; left: 2px; width: 16px; height: 2px; }
+
+#interactPrompt {
+  display: none; position: fixed; left: 50%; bottom: 20%; transform: translateX(-50%);
+  padding: 8px 18px; background: rgba(10, 14, 20, 0.82); border: 1px solid rgba(255, 206, 68, 0.65);
+  font-size: 13px; letter-spacing: 0.1em; color: #f6f8fb; z-index: 11;
+  backdrop-filter: blur(8px);
+}
+#banner {
+  position: fixed; top: 13%; left: 50%; transform: translateX(-50%);
+  font-size: clamp(18px, 2.4vw, 28px); font-weight: 700; letter-spacing: 0.24em;
+  color: #f6f9fc; text-shadow: 0 4px 24px rgba(0, 0, 0, 0.85);
+  text-transform: uppercase; opacity: 0; transition: opacity 0.45s; pointer-events: none; z-index: 11;
+}
+#toasts {
+  position: fixed; right: 24px; top: 255px; display: flex; flex-direction: column; gap: 6px;
+  align-items: flex-end; z-index: 11; pointer-events: none;
+}
+.toast {
+  background: rgba(10, 14, 20, 0.82); border-right: 3px solid var(--accent);
+  padding: 6px 14px; font-size: 12px; letter-spacing: 0.06em; color: #ecf2f8;
+  transition: opacity 0.4s;
+}
+.toast.warn { border-color: var(--gold); color: #ffe590; }
+
+/* Dialogue Box */
+#dialogue {
+  display: none; position: fixed; left: 50%; bottom: 10vh; transform: translateX(-50%);
+  width: min(700px, 90vw); padding: 14px 22px; z-index: 14; cursor: pointer;
+  background: linear-gradient(180deg, rgba(10, 14, 20, 0.88), rgba(8, 11, 16, 0.94));
+  border-top: 2px solid var(--accent); pointer-events: auto;
+}
+#dlgWho { font-size: 11px; font-weight: 700; letter-spacing: 0.28em; color: var(--accent); text-transform: uppercase; margin-bottom: 5px; }
+#dlgText { font-size: 15px; line-height: 1.5; color: #f2f6fb; }
+#dlgHint { position: absolute; right: 16px; bottom: 8px; font-size: 10px; letter-spacing: 0.14em; color: var(--muted); }
+
+/* ---------- Modal Overlays (Pause, Map, Character, Garage, Saves, Settings) ---------- */
+.modal {
+  display: none; position: fixed; inset: 0; z-index: 40;
+  background: rgba(7, 10, 15, 0.84); backdrop-filter: blur(10px);
+  align-items: center; justify-content: center; padding: 24px;
+}
+.modalCard {
+  background: var(--bg-solid); border: 1px solid var(--border);
+  width: min(760px, 94vw); max-height: 88vh; overflow-y: auto;
+  padding: 24px 28px; display: flex; flex-direction: column; gap: 16px;
+}
+.modalCard.narrow { width: min(360px, 92vw); }
+.modalCard.wide { width: min(980px, 96vw); }
+.modalHead { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.modalHead h2 { font-size: 18px; letter-spacing: 0.24em; text-transform: uppercase; font-weight: 700; }
+.closeBtn { cursor: pointer; background: transparent; border: 1px solid var(--border); color: var(--text); padding: 6px 14px; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; }
+.closeBtn:hover { border-color: var(--accent); color: var(--accent); }
+
+.formRow { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 13px; padding: 4px 0; }
+.formRow label { color: #d5e0ec; letter-spacing: 0.06em; }
+.formRow select, .formRow input[type=range] {
+  background: #141b24; color: #f0f4fa; border: 1px solid var(--border); padding: 6px 10px; font-size: 12px;
+}
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.card {
+  border: 1px solid var(--border); background: rgba(18, 25, 35, 0.72);
+  padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; transition: 0.15s;
+}
+.card:hover, .card.active { border-color: var(--accent); background: rgba(34, 62, 82, 0.42); }
+.card h4 { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; }
+.card small { font-size: 11px; color: var(--muted); }
+.swatchRow { display: flex; gap: 8px; flex-wrap: wrap; }
+.swatch {
+  width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+  border: 2px solid rgba(255,255,255,0.22); transition: transform 0.12s;
+}
+.swatch:hover, .swatch.on { transform: scale(1.15); border-color: #fff; box-shadow: 0 0 10px rgba(56,210,255,0.6); }
+
+/* Interactive Full World Map */
+#fullMapWrap { position: relative; width: 100%; height: 60vh; background: #0c1218; border: 1px solid var(--border); overflow: hidden; }
+#fullMap { width: 100%; height: 100%; display: block; cursor: grab; }
+#fullMap:active { cursor: grabbing; }
+.mapControls { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; }
+.mapLegend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }

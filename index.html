@@ -1,271 +1,299 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AFTER EARTH — The Lost Signal</title>
-<style>
-  * { margin:0; padding:0; box-sizing:border-box; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#070214; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; color:#dfe7ff; }
-  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; }
-  .glass { background:rgba(16,12,36,0.62); backdrop-filter:blur(14px); border:1px solid rgba(120,160,255,0.22); border-radius:14px; }
-  .accent { color:#29d7ff; }
-  .danger { color:#E11D48; }
-
-  /* vignette + damage */
-  #vignette { position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 55%, rgba(4,2,12,0.55) 100%); z-index:3; }
-  #dmgVignette { position:fixed; inset:0; pointer-events:none; background:radial-gradient(ellipse at center, transparent 40%, rgba(225,29,72,0.5) 100%); opacity:0; transition:opacity .15s; z-index:4; }
-
-  /* boot screen */
-  #boot { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
-    background:radial-gradient(ellipse at 50% 120%, rgba(80,40,160,0.35), transparent 60%), linear-gradient(#070214, #150a26); overflow-y:auto; padding:24px; }
-  #boot .kicker { letter-spacing:0.5em; font-size:11px; color:#7fb8e8; text-transform:uppercase; }
-  #boot h1 { font-size:min(11vw,84px); letter-spacing:0.18em; font-weight:800;
-    background:linear-gradient(120deg,#8fbcff,#29d7ff 45%,#b46bff); -webkit-background-clip:text; background-clip:text; color:transparent;
-    text-shadow:0 0 60px rgba(41,215,255,0.25); }
-  #boot .sub { color:#E11D48; letter-spacing:0.55em; font-size:min(3vw,15px); text-transform:uppercase; }
-  #boot .story { text-align:center; line-height:1.9; color:#aeb9e8; font-size:15px; max-width:520px; }
-  #charSel{width:min(600px,94vw);text-align:center}
-  #charSel .charTitle{letter-spacing:.35em;font-size:11px;color:#7fb8e8;margin-bottom:8px}
-  #charSel .charRow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-  .charCard{cursor:pointer;flex:1 1 122px;max-width:136px;padding:10px 8px;border:1px solid rgba(127,184,232,.25);border-radius:14px;background:rgba(16,20,44,.55);transition:.18s}
-  .charCard b{display:block;font-size:14px;color:var(--c);letter-spacing:.08em}
-  .charCard span{display:block;font-size:10px;color:#aeb9e8;letter-spacing:.25em;margin:4px 0}
-  .charCard small{display:block;font-size:10px;color:#7f8ab8}
-  .charCard:hover{transform:translateY(-2px);border-color:var(--c)}
-  .charCard.on{border-color:var(--c);box-shadow:0 0 18px -4px var(--c);background:rgba(28,36,74,.75)}
-  .charRow{flex-wrap:wrap;justify-content:center;gap:8px}
-  #tintRow{display:flex;gap:7px;justify-content:center;margin-top:9px}
-  .tint{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid rgba(255,255,255,.15);transition:.15s}
-  .tint:hover{transform:scale(1.15)}
-  .tint.on{border-color:#eaf4ff;box-shadow:0 0 10px rgba(255,255,255,.4)}
-  #feed{position:fixed;right:18px;top:38%;z-index:9;display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none}
-  .feedRow{font-size:12px;letter-spacing:.06em;color:#ffd9e1;background:rgba(20,6,14,.55);border:1px solid rgba(255,45,85,.35);padding:4px 10px;border-radius:99px;transition:opacity .5s}
-  #missionBar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9;font-size:12px;letter-spacing:.18em;color:#9fe8ff;background:rgba(8,6,22,.6);border:1px solid rgba(41,215,255,.3);padding:6px 16px;border-radius:99px;display:none;pointer-events:none}
-  .btn { display:inline-block; padding:13px 38px; border-radius:999px; border:1px solid rgba(120,200,255,0.45); cursor:pointer; font-size:15px; letter-spacing:0.25em;
-    background:linear-gradient(120deg, rgba(41,215,255,0.14), rgba(180,107,255,0.14)); color:#eaf4ff; text-transform:uppercase; transition:all .2s; }
-  .btn:hover { background:linear-gradient(120deg, rgba(41,215,255,0.3), rgba(180,107,255,0.3)); box-shadow:0 0 26px rgba(41,215,255,0.25); transform:translateY(-1px); }
-  .btn.small { padding:8px 20px; font-size:12px; letter-spacing:0.12em; }
-  .btn.ghost { background:transparent; border-color:rgba(160,180,255,0.25); color:#aeb9e8; }
-  #authPanel { width:min(340px, 90vw); padding:18px; display:flex; flex-direction:column; gap:10px; }
-  #authPanel label { font-size:11px; letter-spacing:0.2em; color:#7fb8e8; text-transform:uppercase; }
-  #authPanel input { background:rgba(8,6,22,0.7); border:1px solid rgba(120,160,255,0.3); border-radius:8px; padding:10px 12px; color:#eaf4ff; font-size:14px; outline:none; }
-  #authPanel input:focus { border-color:#29d7ff; box-shadow:0 0 12px rgba(41,215,255,0.2); }
-  #authPanel .row { display:flex; gap:8px; }
-  #authMsg { font-size:12px; min-height:16px; }
-  #userBadge { position:fixed; top:14px; left:16px; z-index:15; font-size:11px; letter-spacing:0.15em; color:#7fb8e8; padding:6px 12px; display:none; }
-  #lbPanel { position:fixed; z-index:21; right:24px; top:50%; transform:translateY(-50%); width:280px; padding:16px; display:none; }
-  #lbPanel h3 { font-size:12px; letter-spacing:0.3em; color:#7fb8e8; margin-bottom:10px; text-transform:uppercase; }
-  .lbRow { display:flex; gap:8px; padding:5px 0; font-size:13px; border-bottom:1px solid rgba(120,160,255,0.1); }
-  .lbRow .rk { color:#29d7ff; width:22px; } .lbRow .nm { flex:1; color:#dfe7ff; } .lbRow .sc { color:#ffd166; }
-  .lbRow.dim { color:#8b93b8; }
-  .setRow { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13px; color:#cfe0ff; }
-  .setRow .setLabel { letter-spacing:0.08em; }
-  .setRow input[type=range] { width:150px; accent-color:#29d7ff; }
-  .setRow input[type=checkbox] { width:18px; height:18px; accent-color:#29d7ff; }
-  .segRow { display:flex; gap:6px; }
-  .seg { font-size:11px; padding:5px 10px; border:1px solid rgba(120,160,255,0.3); border-radius:99px; color:#aeb9e8; cursor:pointer; }
-  .seg:has(input:checked) { border-color:#29d7ff; color:#eaf4ff; background:rgba(41,215,255,0.12); }
-  .seg input { display:none; }
-  .row2 { display:flex; gap:10px; align-items:center; }
-  .controls { display:flex; gap:22px; font-size:12px; color:#8b93b8; flex-wrap:wrap; justify-content:center; }
-  .controls b { color:#cfe6ff; margin-right:5px; }
-
-  /* intro */
-  #intro { position:fixed; inset:0; z-index:18; display:none; flex-direction:column; align-items:center; justify-content:center; background:rgba(4,2,12,0.55); }
-  .introLine { font-size:min(4.5vw,26px); letter-spacing:0.12em; color:#dfe7ff; text-align:center; text-shadow:0 0 24px rgba(41,215,255,0.35); }
-
-  /* letterbox + skip */
-  #lbTop,#lbBot { position:fixed; left:0; width:100%; height:0; background:#04020c; z-index:9; transition:height .5s; }
-  #lbTop { top:0; } #lbBot { bottom:0; }
-  #skipHint { position:fixed; bottom:10vh; right:24px; z-index:19; font-size:11px; letter-spacing:0.2em; color:#8b93b8; display:none; }
-
-  /* dialogue */
-  #dlg { position:fixed; left:50%; bottom:12vh; transform:translateX(-50%); width:min(680px,92vw); z-index:10; display:none; padding:16px 20px; cursor:pointer; }
-  #dlgWho { font-size:12px; letter-spacing:0.3em; color:#29d7ff; margin-bottom:6px; text-transform:uppercase; }
-  #dlgText { font-size:16px; line-height:1.55; color:#eaf4ff; }
-  #dlgNext { position:absolute; right:16px; bottom:10px; font-size:11px; color:#8b93b8; letter-spacing:0.15em; }
-
-  /* HUD */
-  #hud { display:none; position:fixed; inset:0; pointer-events:none; z-index:8; }
-  #vitals { position:fixed; top:16px; left:16px; width:210px; padding:12px 14px; }
-  .vrow { display:flex; align-items:center; gap:8px; margin:5px 0; font-size:10px; letter-spacing:0.18em; color:#9fb4d8; }
-  .vrow span { width:26px; }
-  .track { flex:1; height:7px; background:rgba(10,8,26,0.8); border-radius:99px; overflow:hidden; border:1px solid rgba(120,160,255,0.2); }
-  .fill { height:100%; width:100%; border-radius:99px; transition:width .25s; }
-  #barOx .fill { background:linear-gradient(90deg,#29d7ff,#7df3ff); }
-  #barEn .fill { background:linear-gradient(90deg,#ffd166,#ff9a5c); }
-  #barHp .fill { background:linear-gradient(90deg,#51e07a,#7df3ff); }
-  #statusRow { display:flex; gap:10px; margin-top:8px; font-size:11px; color:#8b93b8; }
-  #camLabel { color:#29d7ff; border:1px solid rgba(41,215,255,0.4); border-radius:6px; padding:1px 7px; }
-  #minimap { position:fixed; top:16px; right:16px; width:190px; height:190px; border-radius:50%; border:1px solid rgba(120,160,255,0.35); box-shadow:0 0 24px rgba(41,215,255,0.15); }
-  #banner { position:fixed; top:11vh; left:0; width:100%; text-align:center; font-size:min(4vw,30px); letter-spacing:0.3em; color:#eaf4ff;
-    text-shadow:0 0 30px rgba(41,215,255,0.5); opacity:0; transition:opacity .8s; text-transform:uppercase; }
-  #objective { position:fixed; top:calc(11vh + 42px); left:0; width:100%; text-align:center; font-size:14px; letter-spacing:0.1em; color:#ffd166; }
-  #crosshair { display:none; position:fixed; left:50%; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; z-index:8; }
-  #crosshair:before,#crosshair:after { content:''; position:absolute; background:rgba(233,244,255,0.9); }
-  #crosshair:before { left:6px; top:0; width:2px; height:14px; }
-  #crosshair:after { top:6px; left:0; height:2px; width:14px; }
-  #bottomRight { position:fixed; right:16px; bottom:16px; text-align:right; }
-  #ammoVal { font-size:22px; color:#cfe6ff; letter-spacing:0.1em; }
-  #ammoLbl,#scoreLbl { font-size:10px; letter-spacing:0.25em; color:#8b93b8; }
-  #scoreVal { font-size:16px; color:#ffd166; }
-  #prompt { display:none; position:fixed; left:50%; bottom:26vh; transform:translateX(-50%); padding:9px 20px; font-size:13px; letter-spacing:0.1em; color:#eaf4ff; z-index:8; }
-  #toasts { position:fixed; left:50%; bottom:20vh; transform:translateX(-50%); display:flex; flex-direction:column; gap:6px; align-items:center; z-index:11; pointer-events:none; }
-  .toast { padding:8px 18px; border-radius:99px; font-size:13px; color:#eaf4ff; transition:opacity .5s; }
-  .toast.danger { border-color:rgba(225,29,72,0.5); color:#ffb0c0; }
-  #dmgVignette { z-index:5; }
-
-  /* overlays */
-  .overlay { position:fixed; inset:0; z-index:30; display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; background:rgba(4,2,14,0.82); }
-  .overlay h2 { letter-spacing:0.3em; font-size:26px; text-transform:uppercase; }
-  #end h2 { background:linear-gradient(120deg,#8fbcff,#b46bff); -webkit-background-clip:text; background-clip:text; color:transparent; }
-  #death h2 { color:#E11D48; }
-  #endStats,#deathStats { color:#aeb9e8; font-size:15px; line-height:1.8; text-align:center; }
-  #pause .col { display:flex; flex-direction:column; gap:10px; width:260px; }
-  .dim { color:#8b93b8; }
-  .setRow { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13px; color:#cfe0ff; }
-  .setRow .setLabel { letter-spacing:0.08em; }
-  .setRow input[type=range] { width:150px; accent-color:#29d7ff; }
-  .setRow input[type=checkbox] { width:18px; height:18px; accent-color:#29d7ff; }
-  .segRow { display:flex; gap:6px; }
-  .seg { font-size:11px; padding:5px 10px; border:1px solid rgba(120,160,255,0.3); border-radius:99px; color:#aeb9e8; cursor:pointer; }
-  .seg:has(input:checked) { border-color:#29d7ff; color:#eaf4ff; background:rgba(41,215,255,0.12); }
-  .seg input { display:none; }
-  .row2 { display:flex; gap:10px; align-items:center; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AFTER EARTH — Citadel Protocol</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c1118'/%3E%3Cpath d='M16 4 27 26h-5l-6-12-6 12H5L16 4Z' fill='%2338d2ff'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-<canvas id="c"></canvas>
-<div id="vignette"></div>
-<div id="dmgVignette"></div>
-<div id="lbTop"></div><div id="lbBot"></div>
-<div id="skipHint">ENTER — skip</div>
+  <canvas id="c"></canvas>
+  <div id="vignette"></div>
+  <div id="dmgVignette"></div>
+  <div id="lightningFlash"></div>
+  <div id="windshieldRain"></div>
+  <div id="lbTop"></div>
+  <div id="lbBot"></div>
 
-<div id="hud">
-  <div id="vitals" class="glass">
-    <div class="vrow"><span>OX</span><div class="track" id="barOx"><div class="fill"></div></div></div>
-    <div class="vrow"><span>EN</span><div class="track" id="barEn"><div class="fill"></div></div></div>
-    <div class="vrow"><span>HP</span><div class="track" id="barHp"><div class="fill"></div></div></div>
-    <div id="statusRow"><span id="charName">ARIA-7</span><span id="camLabel">TPP</span><span id="meters">M1</span><span>DIST <b id="distVal">--</b></span></div>
-  </div>
-  <canvas id="minimap" width="190" height="190"></canvas>
-  <div id="banner"></div>
-  <div id="objective"></div>
-  <div id="crosshair"></div>
-  <div id="bottomRight">
-    <div id="ammoLbl">PLASMA CELL</div><div id="ammoVal">12 / 12</div>
-    <div id="scoreLbl" style="margin-top:6px">SCORE</div><div id="scoreVal">0</div>
-  </div>
-  <div id="prompt" class="glass"></div>
-  <div id="toasts"></div>
-  <div id="missionBar"></div>
-  <div id="feed"></div>
-</div>
-
-<div id="dlg" class="glass"><div id="dlgWho"></div><div id="dlgText"></div><div id="dlgNext">click / wait</div></div>
-
-<div id="boot">
-  <div class="kicker">Kepler-9 Reconnaissance</div>
-  <h1>AFTER EARTH</h1>
-  <div class="sub">The Lost Signal</div>
-  <div class="story">
-    Year 2189. Earth is silent. Colony Kepler-9 went dark 47 days ago.<br>
-    You are Recon Officer <span class="accent">ARIA-7</span>, with your AI unit <span class="accent">OM-8</span>.<br>
-    Find the signal. Survive the Shades. Save whoever is left.
-  </div>
-  <div id="charSel">
-    <div class="charTitle">CHOOSE YOUR OPERATIVE</div>
-    <div class="charRow">
-      <div class="charCard" data-char="doraemon" style="--c:#4fc3ff"><b>DORAEMON</b><span>GADGET MASTER</span><small>130 HP, 1.2x dmg</small></div>
-      <div class="charCard" data-char="nobita" style="--c:#ffd94f"><b>NOBITA</b><span>SHARPSHOOTER</span><small>lucky aim: 1.6x dmg</small></div>
-      <div class="charCard" data-char="shizuka" style="--c:#ff8bc0"><b>SHIZUKA</b><span>AGILE MEDIC</span><small>+15% move speed</small></div>
-      <div class="charCard" data-char="gian" style="--c:#5dd06e"><b>GIAN</b><span>POWER TANK</span><small>160 HP, 1.5x dmg</small></div>
-      <div class="charCard" data-char="suneo" style="--c:#e6e04f"><b>SUNEO</b><span>SPEEDSTER</span><small>+30% move speed</small></div>
-      <div class="charCard" data-char="motu" style="--c:#ff9a3c"><b>MOTU</b><span>SAMOSA TANK</span><small>155 HP, 1.4x dmg</small></div>
-      <div class="charCard" data-char="patlu" style="--c:#ffb35c"><b>PATLU</b><span>SMART GUNNER</span><small>sharp eyes, quick</small></div>
-      <div class="charCard" data-char="ironman" style="--c:#ff4d5e"><b>IRON MAN</b><span>REPULSOR GUNNER</span><small>2x plasma damage</small></div>
-      <div class="charCard" data-char="cap" style="--c:#5c9dff"><b>CAPTAIN AMERICA</b><span>SHIELD TANK</span><small>shield: 140 HP</small></div>
-      <div class="charCard" data-char="thor" style="--c:#b8c7ff"><b>THOR</b><span>THUNDER STRIKER</span><small>1.8x dmg, cape</small></div>
-      <div class="charCard" data-char="hulk" style="--c:#6ee784"><b>HULK</b><span>SMASH BRUTE</span><small>200 HP, 1.6x dmg</small></div>
-      <div class="charCard" data-char="widow" style="--c:#ff4d6e"><b>BLACK WIDOW</b><span>STEALTH AGENT</span><small>spotted at 45% range</small></div>
-    </div>
-    <div class="dim" style="font-size:10px;letter-spacing:.2em;margin-top:6px">12 FAMOUS CHARACTERS - PICK YOUR HERO</div>
-    <div id="tintRow"></div>
-  </div>
-  <div class="row2"><button id="btnBegin" class="btn">Begin Mission</button><button id="btnSettings" class="btn ghost">Settings</button></div>
-  <div id="authPanel" class="glass">
-    <label>Pilot ID</label><input id="authUser" placeholder="e.g. aria_7" maxlength="16" autocomplete="off">
-    <label>Passcode</label><input id="authPass" type="password" placeholder="6+ characters">
-    <div class="row">
-      <button id="btnLogin" class="btn small">Sign In</button>
-      <button id="btnRegister" class="btn small">Create Pilot</button>
-      <button id="btnGuest" class="btn small ghost">Guest</button>
-    </div>
-    <div id="authMsg" class="dim">Sign in to save progress and climb the leaderboard.</div>
-  </div>
-  <div id="lbPanel" class="glass" style="position:static;transform:none;width:min(300px,90vw)">
-    <h3>Top Pilots (Tab)</h3>
-    <div id="lbList"><div class="lbRow dim">Loading...</div></div>
-  </div>
-  <div class="controls">
-    <span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span><span><b>C</b> crouch</span>
-    <span><b>Space</b> jump</span><span><b>Click</b> fire</span><span><b>RMB</b> aim</span>
-    <span><b>V</b> camera cycle</span><span><b>Q</b> switch soldier</span><span><b>F</b> vehicle</span><span><b>B</b> build</span><span><b>1/2/3</b> weapons</span><span><b>E</b> interact</span><span><b>Tab</b> ranks</span><span><b>Esc</b> pause</span>
-  </div>
-</div>
-
-<div id="userBadge" class="glass"></div>
-<div id="intro"></div>
-
-<div id="settings" class="overlay" style="z-index:31">
-  <h2>Settings</h2>
-  <div class="glass" style="padding:20px;display:flex;flex-direction:column;gap:13px;width:min(330px,92vw)">
-    <div class="setRow"><span class="setLabel">Camera</span>
-      <div class="segRow">
-        <label class="seg"><input type="radio" name="camOpt" value="tpp">TPP</label>
-        <label class="seg"><input type="radio" name="camOpt" value="tppfar">TPP FAR</label>
-        <label class="seg"><input type="radio" name="camOpt" value="fpp">FPP</label>
+  <!-- ========== MAIN MENU (Full-Bleed Key Art) ========== -->
+  <div id="menu">
+    <div id="menuBg"></div>
+    <div id="menuScrim"></div>
+    <div class="menuContent">
+      <div class="menuEyebrow">Original Open-World Vertical Slice</div>
+      <div class="menuTitle">AFTER<br>EARTH</div>
+      <div class="menuSub">Citadel Protocol</div>
+      <p class="menuDesc">
+        Explore Vanguard Valley, descend Overlook Ridge, drive three custom vehicles through living city traffic, and restore the lost signal inside the Research Citadel.
+      </p>
+      <div class="menuButtons">
+        <button id="btnStart" class="btn primary">Start Mission</button>
+        <button id="btnContinue" class="btn" style="display:none">Continue Save</button>
+        <button id="btnMenuSaves" class="btn">Load Save</button>
+        <button id="btnMenuSettings" class="btn">Settings</button>
       </div>
     </div>
-    <div class="setRow"><span class="setLabel">Mouse speed</span><input id="setSens" type="range" min="0.4" max="2.5" step="0.1"></div>
-    <div class="setRow"><span class="setLabel">Invert Y</span><input id="setInvert" type="checkbox"></div>
-    <div class="setRow"><span class="setLabel">Sound</span><input id="setSound" type="checkbox"></div>
-    <div class="setRow"><span class="setLabel">Volume</span><input id="setVol" type="range" min="0" max="1" step="0.05"></div>
-    <button id="setQual" class="btn small">Quality: HIGH</button>
-    <button id="setClose" class="btn ghost small">Close</button>
+    <div class="menuFoot">
+      WebGL2 / Three.js r160 Playable Prototype &middot; UE5 Migration Guide Included<br>
+      WASD Move &middot; Shift Sprint &middot; F Vehicle &middot; M Map &middot; 1-4 Abilities &middot; Esc Pause
+    </div>
   </div>
-  <div class="controls" style="max-width:560px">
-    <span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>C</b> crouch</span><span><b>Space</b> jump</span>
-    <span><b>Click</b> fire</span><span><b>RMB</b> aim</span><span><b>V</b> camera cycle</span><span><b>Q</b> switch soldier</span><span><b>E</b> interact</span><span><b>Esc</b> pause</span>
+
+  <!-- ========== IN-GAME AAA HUD (Matches Screenshot 1!) ========== -->
+  <div id="hud">
+    <div id="hudTL">
+      <div class="profileRow">
+        <div id="portraitBox"><img src="./assets/hero_portrait.jpg" alt="Protagonist" /></div>
+        <div class="barsCol">
+          <div class="statBar" id="hpBar"><div class="fill"></div></div>
+          <div class="statBar sm" id="stamBar"><div class="fill"></div></div>
+          <div class="metaLine"><span id="lvlBadge">Lv. 15</span><span id="opName">KAEL VANCE</span></div>
+        </div>
+      </div>
+      <div id="missionBox">
+        <div class="mHead"><span>&#9670;</span> Main Mission</div>
+        <div id="missionObj">Reach the Research Facility</div>
+        <div id="missionDist">0 m</div>
+      </div>
+    </div>
+
+    <div id="compass">
+      <div id="compassTrack"></div>
+      <div id="compassMarker"></div>
+    </div>
+
+    <div id="hudTR">
+      <canvas id="minimap" width="184" height="184" title="Open World Map (M)"></canvas>
+      <div id="envPill">18:15 &middot; Sunset</div>
+      <div id="fpsPill">60 FPS</div>
+    </div>
+
+    <div id="abilities">
+      <div class="abWrap">
+        <div class="abSlot ready" id="ab0" title="Kinetic Dash [1]">
+          <svg viewBox="0 0 24 24"><path d="M13 5.5a2 2 0 1 0-4 0 2 2 0 0 0 4 0ZM9.8 8.9 7 21h2.2l1.8-6 2.1 2v4H15v-5.5l-2.1-2 .6-2.8a7.4 7.4 0 0 0 5.5 2.3v-2a5.4 5.4 0 0 1-4.3-2l-1-1.6a2 2 0 0 0-3.2.2L6.6 11l1.8 1.2 1.4-3.3Z"/></svg>
+          <div class="cd"></div>
+        </div>
+        <div class="abKey">1</div>
+      </div>
+      <div class="abWrap">
+        <div class="abSlot ready" id="ab1" title="Medkit Stim [2]">
+          <svg viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6V3Z"/></svg>
+          <div class="cd"></div>
+        </div>
+        <div class="abKey">2</div>
+      </div>
+      <div class="abWrap">
+        <div class="abSlot ready" id="ab2" title="EMP Pulse [3]">
+          <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z"/></svg>
+          <div class="cd"></div>
+        </div>
+        <div class="abKey">3</div>
+      </div>
+      <div class="abWrap">
+        <div class="abSlot ready" id="ab3" title="Recon Scan [4]">
+          <svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10h-2a8 8 0 1 1-8-8V2Zm0 4a6 6 0 1 0 6 6h-2a4 4 0 1 1-4-4V6Zm0 4a2 2 0 1 0 2 2 2 2 0 0 0-2-2Z"/></svg>
+          <div class="cd"></div>
+        </div>
+        <div class="abKey">4</div>
+      </div>
+    </div>
+
+    <div id="hudBR">
+      <div id="weaponBox">
+        <div class="wpnRow">
+          <svg width="58" height="22" viewBox="0 0 64 24" fill="none" stroke="#e9f1f9" stroke-width="2">
+            <path d="M4 12h44l10 1v3l-10 1H32l-4 5h-5l3-5H16l-3 4H8l2-4H4v-5Z" fill="#e9f1f9"/>
+          </svg>
+          <div><span id="ammoNow">30</span><span id="ammoSep">|</span><span id="ammoRes">120</span></div>
+        </div>
+        <div id="ammoBar"><div></div></div>
+        <div id="wpnName">MR-4 RECON CARBINE &middot; [R] RELOAD</div>
+      </div>
+      <div id="speedoBox">
+        <div class="spdTop">
+          <span id="spdVal">0</span><span id="spdUnit">KM/H</span>
+          <span id="gearBadge">N</span>
+        </div>
+        <div id="rpmTrack"><div id="rpmFill"></div></div>
+        <div class="vehMeta">
+          <span id="vehNameLbl">ATLAS X4</span>
+          <span id="fuelLbl">FUEL 100%</span>
+          <span id="dmgLbl">OK</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="interactPrompt"></div>
+    <div id="banner"></div>
+    <div id="toasts"></div>
   </div>
-</div>
 
-<div id="pause" class="overlay">
-  <h2>Paused</h2>
-  <div class="col">
-    <button id="btnResume" class="btn">Resume</button>
-    <button id="btnCam" class="btn ghost">Switch Camera (V)</button>
-    <button id="btnSettings2" class="btn ghost">Settings</button>
-    <button id="btnQual" class="btn ghost">Quality: HIGH</button>
-    <button id="btnSaveNow" class="btn ghost">Save Now</button>
-    <button id="btnLogout" class="btn ghost">Sign Out</button>
+  <!-- Dialogue Bar -->
+  <div id="dialogue">
+    <div id="dlgWho"></div>
+    <div id="dlgText"></div>
+    <div id="dlgHint">Click / Space to continue</div>
   </div>
-</div>
 
-<div id="death" class="overlay">
-  <h2>Suit Flatlined</h2>
-  <div id="deathStats">The dust took you. OM-8 dragged the suit back to the drop zone.</div>
-  <button id="btnRespawn" class="btn">Redeploy</button>
-</div>
+  <!-- ========== PAUSE MENU ========== -->
+  <div id="modalPause" class="modal">
+    <div class="modalCard narrow">
+      <div class="modalHead"><h2>Paused</h2></div>
+      <button id="pResume" class="btn primary center">Resume</button>
+      <button id="pMap" class="btn center">World Map (M)</button>
+      <button id="pChar" class="btn center">Character</button>
+      <button id="pGarage" class="btn center">Garage &amp; Vehicles</button>
+      <button id="pMissions" class="btn center">Missions</button>
+      <button id="pSaves" class="btn center">Save / Load</button>
+      <button id="pSettings" class="btn center">Settings</button>
+      <button id="pMenu" class="btn center danger">Main Menu</button>
+    </div>
+  </div>
 
-<div id="end" class="overlay">
-  <h2>Mission Complete</h2>
-  <div id="endStats"></div>
-  <div id="lbPanel2" class="glass" style="width:min(300px,90vw);padding:12px"><h3 style="font-size:12px;letter-spacing:.3em;color:#7fb8e8;margin-bottom:8px">FINAL RANKINGS</h3><div id="lbList2" class="dim">Loading...</div></div>
-  <button id="btnAgain" class="btn">Fly Again</button>
-</div>
+  <!-- ========== INTERACTIVE FULL WORLD MAP ========== -->
+  <div id="modalMap" class="modal">
+    <div class="modalCard wide">
+      <div class="modalHead">
+        <h2>Vanguard Valley — World Map</h2>
+        <button class="closeBtn" data-close="modalMap">Close (M)</button>
+      </div>
+      <div id="fullMapWrap">
+        <canvas id="fullMap" width="900" height="540"></canvas>
+        <div class="mapControls">
+          <button id="mapZoomOut" class="btn sm">&minus;</button>
+          <button id="mapZoomIn" class="btn sm">+</button>
+          <button id="mapCenter" class="btn sm">Center</button>
+          <button id="mapClearWp" class="btn sm">Clear GPS</button>
+        </div>
+      </div>
+      <div class="mapLegend">
+        <span><i class="dot" style="background:#ffe04a"></i>Player / Mission</span>
+        <span><i class="dot" style="background:#38d8ff"></i>GPS Waypoint / Fuel</span>
+        <span><i class="dot" style="background:#6cf0a0"></i>Owned Vehicle</span>
+        <span><i class="dot" style="background:#ff9d3b"></i>Garage</span>
+        <span><i class="dot" style="background:#ff5568"></i>Medical Clinic</span>
+        <span style="margin-left:auto">Click map to set GPS route &middot; Drag to pan &middot; Scroll to zoom</span>
+      </div>
+    </div>
+  </div>
 
-<script type="module" src="./game.js"></script>
+  <!-- ========== CHARACTER CUSTOMIZATION ========== -->
+  <div id="modalChar" class="modal">
+    <div class="modalCard">
+      <div class="modalHead">
+        <h2>Operative Loadout &amp; Appearance</h2>
+        <button class="closeBtn" data-close="modalChar">Done</button>
+      </div>
+      <div class="grid3" id="charPresetGrid"></div>
+      <div class="formRow"><label>Jacket Color</label><div class="swatchRow" id="jacketSwatches"></div></div>
+      <div class="formRow"><label>Armor Finish</label><div class="swatchRow" id="armorSwatches"></div></div>
+      <div class="formRow"><label>Hair Color</label><div class="swatchRow" id="hairSwatches"></div></div>
+      <div class="formRow"><label>Tactical Cape</label><input id="optCape" type="checkbox" checked /></div>
+    </div>
+  </div>
+
+  <!-- ========== MERIDIAN AUTO GARAGE ========== -->
+  <div id="modalGarage" class="modal">
+    <div class="modalCard">
+      <div class="modalHead">
+        <h2>Meridian Auto Garage</h2>
+        <button class="closeBtn" data-close="modalGarage">Done</button>
+      </div>
+      <div class="grid3" id="garageVehGrid"></div>
+      <div class="formRow"><label>Body Paint</label><div class="swatchRow" id="vehPaintSwatches"></div></div>
+      <div class="formRow"><label>Headlight Tint</label><div class="swatchRow" id="vehLightSwatches"></div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button id="gRepair" class="btn sm primary">Repair &amp; Refuel (100%)</button>
+        <button id="gSummon" class="btn sm">Deliver to Road Near Me</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== MISSIONS ========== -->
+  <div id="modalMissions" class="modal">
+    <div class="modalCard">
+      <div class="modalHead">
+        <h2>Mission Log</h2>
+        <button class="closeBtn" data-close="modalMissions">Close</button>
+      </div>
+      <div id="missionLogList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  </div>
+
+  <!-- ========== SAVE / LOAD (3 SLOTS) ========== -->
+  <div id="modalSaves" class="modal">
+    <div class="modalCard">
+      <div class="modalHead">
+        <h2>Save / Load Progression</h2>
+        <button class="closeBtn" data-close="modalSaves">Close</button>
+      </div>
+      <div class="grid3" id="saveSlotGrid"></div>
+    </div>
+  </div>
+
+  <!-- ========== SETTINGS ========== -->
+  <div id="modalSettings" class="modal">
+    <div class="modalCard narrow" style="width:min(440px,94vw)">
+      <div class="modalHead">
+        <h2>Settings</h2>
+        <button class="closeBtn" data-close="modalSettings">Done</button>
+      </div>
+      <div class="formRow"><label>Graphics Quality</label>
+        <select id="sQuality">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+          <option value="ultra">Ultra</option>
+        </select>
+      </div>
+      <div class="formRow"><label>Camera Mode (V)</label>
+        <select id="sCam">
+          <option value="tpp">Third-Person</option>
+          <option value="tppfar">Third-Person Wide</option>
+          <option value="fpp">First-Person</option>
+        </select>
+      </div>
+      <div class="formRow"><label>Time of Day</label>
+        <select id="sTime">
+          <option value="sunset">Golden Sunset</option>
+          <option value="sunrise">Sunrise</option>
+          <option value="morning">Morning</option>
+          <option value="afternoon">Afternoon</option>
+          <option value="night">Night</option>
+          <option value="auto">Dynamic Cycle</option>
+        </select>
+      </div>
+      <div class="formRow"><label>Weather</label>
+        <select id="sWeather">
+          <option value="sunny">Sunny / Clear</option>
+          <option value="cloudy">Cloudy</option>
+          <option value="fog">Valley Fog</option>
+          <option value="rain">Rain</option>
+          <option value="heavyrain">Heavy Rain</option>
+          <option value="storm">Thunderstorm</option>
+          <option value="auto">Dynamic Cycle</option>
+        </select>
+      </div>
+      <div class="formRow"><label>Mouse Sensitivity</label><input id="sSens" type="range" min="0.4" max="2.5" step="0.1" /></div>
+      <div class="formRow"><label>Invert Y</label><input id="sInvert" type="checkbox" /></div>
+      <div class="formRow"><label>Audio Enabled</label><input id="sSound" type="checkbox" /></div>
+      <div class="formRow"><label>Master Volume</label><input id="sVol" type="range" min="0" max="1" step="0.05" /></div>
+      <div class="formRow"><label>Show FPS / Draw Calls</label><input id="sFps" type="checkbox" /></div>
+    </div>
+  </div>
+
+  <!-- ========== RESPAWN OVERLAY ========== -->
+  <div id="modalDead" class="modal">
+    <div class="modalCard narrow" style="text-align:center">
+      <h2 style="color:#f0484e;letter-spacing:0.24em">CRITICAL FAILURE</h2>
+      <p style="font-size:13px;color:#b8c6d6">Your telemetry flatlined. Redeploying at Overlook Ridge.</p>
+      <button id="btnRespawn" class="btn primary center">Redeploy</button>
+    </div>
+  </div>
+
+  <script type="module" src="./game.js"></script>
 </body>
 </html>

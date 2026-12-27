@@ -197,12 +197,15 @@ const server = http.createServer(async (req, res) => {
 
   /* static */
   let p = decodeURIComponent(url.pathname);
+  if (p === '/favicon.ico') { res.writeHead(204); return res.end(); }
   if (p === '/') p = '/index.html';
   const file = path.join(ROOT, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('not found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    const ext = path.extname(file).toLowerCase();
+    const cc = (ext === '.jpg' || ext === '.png' || ext === '.woff2') ? 'public, max-age=3600' : 'no-cache';
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cc });
     res.end(buf);
   });
 });
