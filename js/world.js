@@ -470,5 +470,27 @@ export function buildWorld(scene){
       scene.add(patch);
     }
   }
+  /* ---------- v5: jungle biome - dense trees and bushes in the east ---------- */
+  {
+    const jx=150,jz=90;
+    const trunkMat=new THREE.MeshStandardMaterial({color:0x4a3826,roughness:0.95});
+    const leafMat=new THREE.MeshStandardMaterial({color:0x1f6e38,roughness:0.85});
+    const bushMat=new THREE.MeshStandardMaterial({color:0x2a7a3c,roughness:0.9});
+    for(let i=0;i<90;i++){
+      const a=Math.random()*Math.PI*2,r=Math.pow(Math.random(),0.6)*62;
+      const x=jx+Math.cos(a)*r,z=jz+Math.sin(a)*r;
+      const h=3+Math.random()*3.5;
+      const t=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.26,h,6),trunkMat);
+      t.position.set(x,terrainHeight(x,z)+h/2,z);
+      const c=new THREE.Mesh(new THREE.SphereGeometry(1.3+Math.random()*0.9,7,5),leafMat);
+      c.scale.y=0.75;c.position.y=h+0.6;t.add(c);scene.add(t);
+    }
+    for(let i=0;i<70;i++){
+      const a=Math.random()*Math.PI*2,r=20+Math.random()*66;
+      const x=jx+Math.cos(a)*r,z=jz+Math.sin(a)*r;
+      const b=new THREE.Mesh(new THREE.SphereGeometry(0.5+Math.random()*0.5,6,4),bushMat);
+      b.scale.y=0.6;b.position.set(x,terrainHeight(x,z)+0.3,z);scene.add(b);
+    }
+  }
 return world;
 }

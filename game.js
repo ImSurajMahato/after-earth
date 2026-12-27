@@ -68,7 +68,8 @@ const PERK={speed:1,maxHp:100,dmg:1,stealth:1};
 function applyChar(key){
   const c=CHARS_META[key]||CHARS_META.ironman;
   PERK.speed=c.perk.speed;PERK.maxHp=c.perk.maxHp;PERK.dmg=c.perk.dmg;PERK.stealth=c.perk.stealth;
-  bodyRig.setSuit({suit:c.suit,dark:c.dark,visor:c.visor,skin:c.skin,hair:c.hair,cape:c.cape,shield:c.shield,robot:c.robot,glasses:c.glasses,belly:c.belly,scale:c.scale});
+  const tint=parseInt(localStorage.getItem('ae_tint')||'0',10);
+  bodyRig.setSuit({suit:tint||c.suit,dark:c.dark,visor:c.visor,skin:c.skin,hair:c.hair,cape:c.cape,shield:c.shield,robot:c.robot,glasses:c.glasses,belly:c.belly,scale:c.scale});
   chars.aria.name=c.name;
   player.maxHp=PERK.maxHp;
   if(!started)player.hp=PERK.maxHp;
@@ -138,6 +139,11 @@ document.addEventListener('keydown',e=>{
   if(!started)return;
   if(e.code==='KeyV'&&!introRunning){toggleCam();}
   if(e.code==='KeyQ'&&!introRunning&&!cine&&!dead&&!ended){switchChar();}
+  if(e.code==='KeyF'&&!introRunning&&!cine&&!dead&&!ended)toggleVehicle();
+  if(e.code==='KeyB'&&!introRunning&&!cine&&!dead&&!ended)toggleBuild();
+  if(e.code==='Digit1')selectWeapon('pistol');
+  if(e.code==='Digit2')selectWeapon('laser');
+  if(e.code==='Digit3')selectWeapon('rail');
   if(e.code==='Escape'){setPaused(true);}
   if(e.code==='Enter'&&introRunning){skipIntro();}
   if(e.code==='KeyE'&&!introRunning)tryInteract();
@@ -148,6 +154,7 @@ canvas.addEventListener('click',()=>{
   if(!started||paused||dead||ended)return;
   if(document.pointerLockElement!==canvas){canvas.requestPointerLock();return;}
   if(introRunning)return;
+  if(buildMode){placeBuild();return;}
   shoot();
 });
 document.addEventListener('mousedown',e=>{if(e.button===2&&document.pointerLockElement===canvas)aiming=true;});
@@ -189,9 +196,10 @@ document.getElementById('btnSaveNow').addEventListener('click',()=>{saveGame(tru
 let shootCd=0,muzzleT=0;
 const bullets=[];
 function shoot(){
+  const W=WEAPONS[curWeapon];
   if(shootCd>0)return;
   if(player.ammo<=0){Sfx.tone(140,0.08,'square',0.1);return;}
-  shootCd=0.32;player.ammo--;Sfx.shot();
+  shootCd=W.rate;player.ammo--;Sfx.shot();
   muzzleT=0.07;fpp.flash.visible=true;fpp.flashLight.intensity=6;
   /* tracer */
   const dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
@@ -199,7 +207,7 @@ function shoot(){
   if(camMode==='fpp'){camera.getWorldPosition(origin);}
   else{camera.getWorldPosition(origin);}
   const t={pos:origin.clone().add(dir.clone().multiplyScalar(1.2)),dir:dir.clone(),life:0.09};
-  const tm=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.06,1.6),new THREE.MeshBasicMaterial({color:0x9ff3ff}));
+  const tm=new THREE.Mesh(new THREE.BoxGeometry(curWeapon==='rail'?0.13:0.06,curWeapon==='rail'?0.13:0.06,1.6),new THREE.MeshBasicMaterial({color:W.color}));
   tm.position.copy(t.pos);tm.lookAt(t.pos.clone().add(dir));scene.add(tm);t.mesh=tm;bullets.push(t);
   /* hit test: angle between cam forward and creature dir */
   const fwd=dir;let hitF=false;
@@ -210,7 +218,7 @@ function shoot(){
     if(dist>90)continue;
     const ang=fwd.angleTo(to.normalize());
     if(ang<(aiming?0.05:0.09)+0.6/dist){
-      c.hp-=PERK.dmg;Sfx.hit();
+      c.hp-=W.dmg*PERK.dmg;Sfx.hit();
       c.flashT=0.12;
       if(c.hp<=0){killCreature(c);}
       hitF=true;
@@ -224,7 +232,7 @@ function shoot(){
     if(dist>90)continue;
     const ang=fwd.angleTo(to.normalize());
     if(ang<(aiming?0.05:0.09)+0.6/dist){
-      b.hp-=PERK.dmg;Sfx.hit();
+      b.hp-=W.dmg*PERK.dmg;Sfx.hit();
       b.flashT=0.12;
       if(b.hp<=0)killBot(b);
       break;
@@ -680,8 +688,48 @@ function collide(nx,nz){
 }
 
 function updatePlayer(dt){
+  if(inVehicle){
+    const v=inVehicle;
+    vehThrottle=(keys['KeyW']?1:0)-(keys['KeyS']?0.5:0);
+    const turn=(keys['KeyA']?1:0)-(keys['KeyD']?1:0);
+    v.speed=lerp(v.speed||0,vehThrottle*22,dt*2);
+    v.group.rotation.y+=turn*dt*1.9*Math.min(1,Math.abs(v.speed)/8);
+    const fx=Math.sin(v.group.rotation.y),fz=Math.cos(v.group.rotation.y);
+    const cc=collide(v.group.position.x+fx*v.speed*dt,v.group.position.z+fz*v.speed*dt);
+    v.group.position.set(cc[0],terrainHeight(cc[0],cc[1]),cc[1]);
+    player.pos.set(v.group.position.x,v.group.position.y+1.15,v.group.position.z);
+    player.vy=0;player.onGround=true;
+    bodyRig.group.position.copy(player.pos);
+    bodyRig.setWalk(0,0);
+    camYaw=lerp(camYaw,v.group.rotation.y+Math.PI,dt*2.2);
+    return;
+  }
   const fwdIn=(keys['KeyW']?1:0)-(keys['KeyS']?1:0);
   const strIn=(keys['KeyD']?1:0)-(keys['KeyA']?1:0);
+  if(dropMode){
+    let dx=0,dz=0;
+    if(fwdIn||strIn){
+      const s=Math.sin(camYaw),c=Math.cos(camYaw);
+      dx=(-s*fwdIn + c*strIn);dz=(-c*fwdIn - s*strIn);
+      const l=Math.hypot(dx,dz)||1;dx=dx/l*12;dz=dz/l*12;
+    }
+    player.pos.x=clamp(player.pos.x+dx*dt,-260,260);
+    player.pos.z=clamp(player.pos.z+dz*dt,-290,290);
+    const targetFall=player.pos.y>70?-26:-5.5;
+    player.vy=lerp(player.vy,targetFall,dt*1.4);
+    player.pos.y+=player.vy*dt;
+    const gy=terrainHeight(player.pos.x,player.pos.z);
+    if(player.pos.y<=gy){
+      player.pos.y=gy;player.vy=0;player.onGround=true;
+      dropMode=false;parachute.visible=false;
+      Sfx.tone(150,0.5,'sine',0.14);
+      banner('LANDED - SURVIVE. KILL THEM ALL.');
+    }
+    bodyRig.group.position.copy(player.pos);
+    parachute.position.set(player.pos.x,player.pos.y,player.pos.z);
+    player.walkT+=dt*8;bodyRig.setWalk(player.walkT,0.5);
+    return;
+  }
   player.sprint=!!keys['ShiftLeft']&&player.energy>1;
   player.crouch=!!keys['KeyC'];
   const speed=(player.sprint?10.5:(player.crouch?3.2:6))*PERK.speed;
@@ -732,7 +780,8 @@ function updatePlayer(dt){
   if(player.oxygen<=0)player.hp=clamp(player.hp-4*dt,0,100);
   /* ammo regen */
   player.ammoT+=dt;
-  if(player.ammoT>1.4&&player.ammo<12){player.ammoT=0;player.ammo++;}
+  const AW=WEAPONS[curWeapon];
+  if(player.ammoT>AW.regen&&player.ammo<AW.ammoMax){player.ammoT=0;player.ammo++;}
 }
 
 function updateCamera(dt){
@@ -949,7 +998,8 @@ function updateMissions(dt){
 /* ================= HUD update ================= */
 function updateHUD(dt){
   bar('barOx',player.oxygen);bar('barEn',player.energy);bar('barHp',player.hp/player.maxHp*100);
-  $('ammoVal').textContent=player.ammo+' / 12';
+  $('ammoVal').textContent=player.ammo+' / '+WEAPONS[curWeapon].ammoMax;
+  $('ammoLbl').textContent=WEAPONS[curWeapon].name;
   $('scoreVal').textContent=player.score;
   $('meters').textContent='M'+(player.mission+1>0?player.mission+1:'-');
   const tgt=missionTarget();
@@ -983,6 +1033,9 @@ async function playIntro(){
   el.style.display='none';
   el.innerHTML='';
   introRunning=false;
+  /* v5: airship drop - you are left from the sky, PUBG style */
+  player.pos.set(0,240,260);player.vy=-6;player.onGround=false;
+  dropMode=true;parachute.visible=true;airship.visible=true;airT=0;
   started=true;
   $('hud').style.display='block';
   banner('AFTER EARTH');
@@ -1020,6 +1073,177 @@ document.querySelectorAll('.charCard').forEach(el=>{
 applyChar(savedChar);
 spawnBots(12);
 
+/* ================= v5: airship drop ================= */
+const parachute=new THREE.Group();
+{
+  const canopy=new THREE.Mesh(new THREE.ConeGeometry(2.2,1.1,12,1,true),new THREE.MeshStandardMaterial({color:0xff5a3c,side:THREE.DoubleSide,roughness:0.7}));
+  canopy.position.y=4.6;parachute.add(canopy);
+  const lineMat=new THREE.MeshBasicMaterial({color:0xdfe7ff});
+  for(let i=0;i<4;i++){
+    const a=i*Math.PI/2;
+    const line=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.012,3.2,4),lineMat);
+    line.position.set(Math.cos(a)*1.4,2.6,Math.sin(a)*1.4);
+    line.rotation.z=Math.cos(a)*0.42;line.rotation.x=-Math.sin(a)*0.42;
+    parachute.add(line);
+  }
+}
+parachute.visible=false;scene.add(parachute);
+const airship=new THREE.Group();
+{
+  const hull=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),new THREE.MeshStandardMaterial({color:0x3a4a66,metalness:0.5,roughness:0.4}));
+  hull.scale.set(14,3.2,4.5);airship.add(hull);
+  const fin=new THREE.Mesh(new THREE.BoxGeometry(2.4,1.6,0.2),new THREE.MeshStandardMaterial({color:0xff8a3c}));
+  fin.position.set(-11,1.6,0);airship.add(fin);
+  const cab=new THREE.Mesh(new THREE.BoxGeometry(3,1.2,1.6),new THREE.MeshStandardMaterial({color:0x2a3550,metalness:0.6}));
+  cab.position.set(4,-2.2,0);airship.add(cab);
+}
+airship.visible=false;scene.add(airship);
+let dropMode=false,airT=0;
+function updateAirship(dt){
+  if(!airship.visible)return;
+  airT+=dt;
+  if(airT<7){airship.position.set(-60+airT*14,268+Math.sin(airT)*2,250);airship.rotation.y=-Math.PI/2;}
+  else if(airT<22){airship.position.x+=dt*10;airship.position.z-=dt*6;}
+  else airship.visible=false;
+}
+
+/* ================= v5: drivable hover buggies ================= */
+function makeVehicle(color){
+  const g=new THREE.Group();
+  const mat=new THREE.MeshStandardMaterial({color:color||0x2f9e6e,metalness:0.55,roughness:0.35});
+  const body=new THREE.Mesh(new THREE.BoxGeometry(2.1,0.7,3.6),mat);body.position.y=0.9;g.add(body);
+  const cab=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.55,1.6),new THREE.MeshStandardMaterial({color:0x9fd8ff,metalness:0.4,roughness:0.1,transparent:true,opacity:0.85}));
+  cab.position.set(0,1.5,-0.3);g.add(cab);
+  for(const off of [[-1.05,1.25],[1.05,1.25],[-1.05,-1.25],[1.05,-1.25]]){
+    const w=new THREE.Mesh(new THREE.CylinderGeometry(0.42,0.42,0.3,12),new THREE.MeshStandardMaterial({color:0x14161f,roughness:0.85}));
+    w.rotation.z=Math.PI/2;w.position.set(off[0],0.42,off[1]);g.add(w);
+  }
+  const lampMat=new THREE.MeshBasicMaterial({color:0xfff3b0});
+  const l1=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,6),lampMat);l1.position.set(0.7,0.9,1.82);g.add(l1);
+  const l2=l1.clone();l2.position.x=-0.7;g.add(l2);
+  const sh=new THREE.Mesh(new THREE.CircleGeometry(2.2,16),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.3,depthWrite:false}));
+  sh.rotation.x=-Math.PI/2;sh.position.y=0.03;g.add(sh);
+  return {group:g,speed:0};
+}
+const vehicles=[];
+{
+  const spots=[[30,250,0],[-25,150,Math.PI/2],[80,-40,Math.PI],[-70,-150,-Math.PI/2],[40,60,0]];
+  for(const sp of spots){
+    const v=makeVehicle(0x2f9e6e);
+    v.group.position.set(sp[0],terrainHeight(sp[0],sp[1]),sp[1]);
+    v.group.rotation.y=sp[2];
+    scene.add(v.group);vehicles.push(v);
+  }
+}
+let inVehicle=null;
+function toggleVehicle(){
+  if(inVehicle){inVehicle.speed=0;inVehicle=null;banner('Exited vehicle');Sfx.ui();return;}
+  let best=null,bd=6;
+  for(const v of vehicles){const d=v.group.position.distanceTo(player.pos);if(d<bd){bd=d;best=v;}}
+  if(best){inVehicle=best;banner('VEHICLE: W/S drive, A/D turn, F exit');Sfx.ui();}
+  else banner('No vehicle nearby - walk to a green buggy');
+}
+
+/* ================= v5: weapon system ================= */
+const WEAPONS={
+  pistol:{name:'PLASMA PISTOL',dmg:1,rate:0.32,color:0x9ff3ff,ammoMax:12,regen:1.4},
+  laser:{name:'LASER RIFLE',dmg:1.2,rate:0.14,color:0x59ff8a,ammoMax:30,regen:0.5},
+  rail:{name:'RAILGUN',dmg:4,rate:1.1,color:0xc06bff,ammoMax:6,regen:2.2}
+};
+let curWeapon='pistol';
+function selectWeapon(w){
+  if(!WEAPONS[w]||w===curWeapon)return;
+  curWeapon=w;player.ammo=WEAPONS[w].ammoMax;player.ammoT=0;
+  banner(WEAPONS[w].name+' selected');Sfx.ui();
+}
+
+/* ================= v5: build mode ================= */
+const buildables=[];let buildMode=false;
+const buildWallMat=new THREE.MeshStandardMaterial({color:0x8a6a3c,roughness:0.85});
+const buildMetalMat=new THREE.MeshStandardMaterial({color:0x5a6472,metalness:0.6,roughness:0.4});
+const buildFireMat=new THREE.MeshBasicMaterial({color:0xff8a3c});
+function toggleBuild(){
+  buildMode=!buildMode;
+  banner(buildMode?'BUILD MODE: click to place (2 = campfire, B exit)':'Build mode off');
+  Sfx.ui();
+}
+function placeBuild(){
+  const fx=-Math.sin(camYaw),fz=-Math.cos(camYaw);
+  const px=player.pos.x+fx*4.5,pz=player.pos.z+fz*4.5;
+  if(keys['Digit2']){
+    const fire=new THREE.Group();
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(0.8,0.9,0.25,10),buildMetalMat);base.position.y=0.12;fire.add(base);
+    const flame=new THREE.Mesh(new THREE.ConeGeometry(0.45,1.1,8),buildFireMat);flame.position.y=0.75;fire.add(flame);
+    const light=new THREE.PointLight(0xff9a4d,1.4,14);light.position.y=1.4;fire.add(light);
+    fire.position.set(px,terrainHeight(px,pz),pz);scene.add(fire);
+    buildables.push({kind:'campfire',mesh:fire,flame});
+    feedMsg('Campfire placed');
+  }else{
+    const wall=new THREE.Mesh(new THREE.BoxGeometry(3.2,2.2,0.35),buildWallMat);
+    wall.position.set(px,terrainHeight(px,pz)+1.1,pz);
+    wall.rotation.y=camYaw+Math.PI;
+    scene.add(wall);
+    const a=Math.abs(Math.sin(wall.rotation.y));
+    world.colliders.push({x:px,z:pz,hw:a>0.7?0.35:1.6,hd:a>0.7?1.6:0.35});
+    buildables.push({kind:'wall',mesh:wall});
+    feedMsg('Wall placed');
+  }
+  Sfx.ui();
+}
+function updateBuildables(t){
+  for(const b of buildables)if(b.flame)b.flame.scale.y=1+Math.sin(t*9+b.mesh.position.x)*0.15;
+}
+
+/* ================= v5: dost (friendly survivor) ================= */
+const dost=makeSurvivor(0xffd166);
+dost.group.position.set(6,terrainHeight(6,250),250);
+scene.add(dost.group);
+let dostFriend=false,dostT=0;
+function updateDost(dt,t){
+  dostT+=dt;
+  const dx=player.pos.x-dost.group.position.x,dz=player.pos.z-dost.group.position.z;
+  const d=Math.hypot(dx,dz);
+  if(dostFriend&&d>4){
+    const vx=dx/d*4.4,vz=dz/d*4.4;
+    dost.group.position.x+=vx*dt;dost.group.position.z+=vz*dt;
+    dost.group.position.y=terrainHeight(dost.group.position.x,dost.group.position.z);
+    dost.group.rotation.y=Math.atan2(-vx,-vz)+Math.PI;
+    dost.walkT=(dost.walkT||0)+dt*8;dost.setWalk(t*6+dost.walkT,1.0);
+  }else if(!dostFriend)dost.setWalk(t*1.2,0.12);
+  if(d<3.5&&!dostFriend){
+    const p=$('prompt');p.textContent='Press E: RAVI se dosti karo';p.style.display='block';
+    if(keys['KeyE']){
+      keys['KeyE']=false;dostFriend=true;
+      say([
+        {who:'RAVI',text:'Bhai! Tum bhi zinda ho? Mujhe laga main akela hoon.'},
+        {who:'RAVI',text:'Main tumhare saath chalta hoon. Ravager ek taraf, hum do taraf. Survive karte hain!'}
+      ]);
+      feedMsg('RAVI ab tumhara dost hai - woh follow karega');
+    }
+  }
+}
+
+/* ================= v5: suit tint customization ================= */
+const TINTS=[['#27c9ff',0x27c9ff],['#ff5a3c',0xff5a3c],['#51e07a',0x51e07a],['#ffd166',0xffd166],['#c06bff',0xc06bff],['#ff4d6e',0xff4d6e],['#eaf4ff',0xeaf4ff],['#14161f',0x14161f]];
+{
+  const tr=document.getElementById('tintRow');
+  if(tr){
+    const cur=parseInt(localStorage.getItem('ae_tint')||'0',10);
+    TINTS.forEach(pair=>{
+      const d=document.createElement('div');
+      d.className='tint'+(cur===pair[1]?' on':'');
+      d.style.background=pair[0];
+      d.addEventListener('click',()=>{
+        localStorage.setItem('ae_tint',String(pair[1]));
+        document.querySelectorAll('.tint').forEach(x=>x.classList.remove('on'));
+        d.classList.add('on');
+        bodyRig.setSuit({suit:pair[1]});Sfx.ui();
+      });
+      tr.appendChild(d);
+    });
+  }
+}
+
 /* ================= loop ================= */
 function tick(){
   requestAnimationFrame(tick);
@@ -1032,6 +1256,9 @@ function tick(){
     }
     updateCreatures(dt,t);
     updateBots(dt);
+    updateAirship(dt);
+    updateDost(dt,t);
+    updateBuildables(t);
     updateNPCs(dt,t);
     updateWorldFX(dt,t);
     updateHUD(dt);

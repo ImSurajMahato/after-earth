@@ -35,6 +35,10 @@
   .charCard:hover{transform:translateY(-2px);border-color:var(--c)}
   .charCard.on{border-color:var(--c);box-shadow:0 0 18px -4px var(--c);background:rgba(28,36,74,.75)}
   .charRow{flex-wrap:wrap;justify-content:center;gap:8px}
+  #tintRow{display:flex;gap:7px;justify-content:center;margin-top:9px}
+  .tint{width:22px;height:22px;border-radius:50%;cursor:pointer;border:2px solid rgba(255,255,255,.15);transition:.15s}
+  .tint:hover{transform:scale(1.15)}
+  .tint.on{border-color:#eaf4ff;box-shadow:0 0 10px rgba(255,255,255,.4)}
   #feed{position:fixed;right:18px;top:38%;z-index:9;display:flex;flex-direction:column;gap:4px;align-items:flex-end;pointer-events:none}
   .feedRow{font-size:12px;letter-spacing:.06em;color:#ffd9e1;background:rgba(20,6,14,.55);border:1px solid rgba(255,45,85,.35);padding:4px 10px;border-radius:99px;transition:opacity .5s}
   #missionBar{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9;font-size:12px;letter-spacing:.18em;color:#9fe8ff;background:rgba(8,6,22,.6);border:1px solid rgba(41,215,255,.3);padding:6px 16px;border-radius:99px;display:none;pointer-events:none}
@@ -187,6 +191,7 @@
       <div class="charCard" data-char="widow" style="--c:#ff4d6e"><b>BLACK WIDOW</b><span>STEALTH AGENT</span><small>spotted at 45% range</small></div>
     </div>
     <div class="dim" style="font-size:10px;letter-spacing:.2em;margin-top:6px">12 FAMOUS CHARACTERS - PICK YOUR HERO</div>
+    <div id="tintRow"></div>
   </div>
   <div class="row2"><button id="btnBegin" class="btn">Begin Mission</button><button id="btnSettings" class="btn ghost">Settings</button></div>
   <div id="authPanel" class="glass">
@@ -206,7 +211,7 @@
   <div class="controls">
     <span><b>WASD</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span><span><b>C</b> crouch</span>
     <span><b>Space</b> jump</span><span><b>Click</b> fire</span><span><b>RMB</b> aim</span>
-    <span><b>V</b> camera cycle</span><span><b>Q</b> switch soldier</span><span><b>E</b> interact</span><span><b>Tab</b> ranks</span><span><b>Esc</b> pause</span>
+    <span><b>V</b> camera cycle</span><span><b>Q</b> switch soldier</span><span><b>F</b> vehicle</span><span><b>B</b> build</span><span><b>1/2/3</b> weapons</span><span><b>E</b> interact</span><span><b>Tab</b> ranks</span><span><b>Esc</b> pause</span>
   </div>
 </div>
 
