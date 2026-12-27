@@ -432,5 +432,43 @@ export function buildWorld(scene){
     const beacon=new THREE.Mesh(new THREE.SphereGeometry(0.35,10,8),new THREE.MeshBasicMaterial({color:0x7df3ff}));
     beacon.position.set(66,py+6.2,-246);scene.add(beacon);
   }
+  /* ---------- v4: trees, streetlights, ground patches ---------- */
+  {
+    const trunkMat=new THREE.MeshStandardMaterial({color:0x5a4632,roughness:0.9});
+    const leafA=new THREE.MeshStandardMaterial({color:0x2f7d46,roughness:0.85});
+    const leafB=new THREE.MeshStandardMaterial({color:0x3f9e5d,roughness:0.85});
+    for(let i=0;i<26;i++){
+      const x=(Math.random()*2-1)*220,z=-40+(Math.random()*2-1)*175;
+      if(Math.abs(x)<12)continue;
+      const h=2.2+Math.random()*1.8;
+      const t=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.2,h,6),trunkMat);
+      t.position.set(x,terrainHeight(x,z)+h/2,z);
+      const c1=new THREE.Mesh(new THREE.ConeGeometry(1.15,1.7,7),Math.random()>0.5?leafA:leafB);c1.position.y=h+0.55;
+      const c2=new THREE.Mesh(new THREE.ConeGeometry(0.8,1.2,7),leafA);c2.position.y=h+1.45;
+      t.add(c1);t.add(c2);scene.add(t);
+    }
+    const poleMat=new THREE.MeshStandardMaterial({color:0x2a3550,metalness:0.6,roughness:0.4});
+    const lampMat=new THREE.MeshBasicMaterial({color:0xffe9b0});
+    for(let i=0;i<10;i++){
+      const z=50-i*34,side=i%2?5.2:-5.2;
+      const p=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.09,4.4,6),poleMat);
+      p.position.set(side,terrainHeight(side,z)+2.2,z);
+      const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.045,1.4,6),poleMat);
+      arm.rotation.z=Math.PI/2;arm.position.set(side>0?-0.6:0.6,4.3,0);p.add(arm);
+      const lamp=new THREE.Mesh(new THREE.SphereGeometry(0.16,8,6),lampMat);
+      lamp.position.set(side>0?-1.25:1.25,4.22,0);p.add(lamp);
+      scene.add(p);
+    }
+    const patchCols=[0x6b5b3e,0x4a7a3c,0x556b6e,0x7a6a45];
+    for(let i=0;i<28;i++){
+      const x=(Math.random()*2-1)*230,z=-40+(Math.random()*2-1)*180;
+      const r=1.5+Math.random()*3.5;
+      const patch=new THREE.Mesh(new THREE.CircleGeometry(r,10),
+        new THREE.MeshStandardMaterial({color:patchCols[i%4],roughness:1}));
+      patch.rotation.x=-Math.PI/2;
+      patch.position.set(x,terrainHeight(x,z)+0.03,z);
+      scene.add(patch);
+    }
+  }
 return world;
 }

@@ -49,18 +49,26 @@ kavRig.group.position.set(0,0,-108);kavRig.group.rotation.y=Math.PI;
 scene.add(kavRig.group);
 const chars={aria:{rig:bodyRig,name:'ARIA-7',pos:new THREE.Vector3(0,0,260)},kav:{rig:kavRig,name:'KAV-9',pos:new THREE.Vector3(0,0,-108)}};
 let activeChar='aria';
-/* character select: 4 original contest-safe operatives, saved in localStorage */
+/* character select: 12 famous characters, saved in localStorage */
 const CHARS_META={
-  volt:{name:'VOLT-9',suit:0x35e0ff,dark:0x0e2a33,visor:0xbdfaff,perk:{speed:1.22,maxHp:100,dmg:1,stealth:1}},
-  titan:{name:'TITAN-3',suit:0xff8a3c,dark:0x2a1408,visor:0xffd166,perk:{speed:0.95,maxHp:150,dmg:1.3,stealth:1}},
-  nova:{name:'NOVA-1',suit:0xb06cff,dark:0x1c0f33,visor:0xe0c9ff,perk:{speed:1.05,maxHp:110,dmg:2,stealth:1}},
-  ghost:{name:'GHOST-5',suit:0x49e08c,dark:0x0c2a18,visor:0xbfffd9,perk:{speed:1.08,maxHp:100,dmg:1.2,stealth:0.5}}
+  doraemon:{name:'DORAEMON',role:'GADGET MASTER',suit:0x1f8fe5,dark:0x0d2b52,visor:0xffffff,robot:1,perk:{speed:1.0,maxHp:130,dmg:1.2,stealth:1}},
+  nobita:{name:'NOBITA',role:'SHARPSHOOTER',suit:0xf2d24b,dark:0x22315e,visor:0xbfe9ff,skin:0xf2c39b,hair:0x16130f,glasses:1,perk:{speed:1.05,maxHp:95,dmg:1.6,stealth:1}},
+  shizuka:{name:'SHIZUKA',role:'AGILE MEDIC',suit:0xf58bc0,dark:0x5e2246,visor:0xffe3f2,skin:0xf6cfae,hair:0x5a3218,perk:{speed:1.15,maxHp:95,dmg:1.0,stealth:0.9}},
+  gian:{name:'GIAN',role:'POWER TANK',suit:0x3f9e4d,dark:0xf5a742,visor:0xffe9b0,skin:0xf2c39b,scale:1.15,perk:{speed:0.9,maxHp:160,dmg:1.5,stealth:1}},
+  suneo:{name:'SUNEO',role:'SPEEDSTER',suit:0xd9d43f,dark:0x3a3d12,visor:0xf4ffb0,skin:0xf2c39b,hair:0x2a2018,perk:{speed:1.3,maxHp:85,dmg:1.0,stealth:0.85}},
+  motu:{name:'MOTU',role:'SAMOSA TANK',suit:0xf57e20,dark:0x6e2d0a,visor:0xffd9a0,skin:0xf2b285,belly:1,scale:1.1,perk:{speed:0.92,maxHp:155,dmg:1.4,stealth:1}},
+  patlu:{name:'PATLU',role:'SMART GUNNER',suit:0xf5a742,dark:0x8a4d12,visor:0xfff3d9,skin:0xf2b285,glasses:1,scale:0.92,perk:{speed:1.1,maxHp:100,dmg:1.15,stealth:0.8}},
+  ironman:{name:'IRON MAN',role:'REPULSOR GUNNER',suit:0xc8102e,dark:0x6b0f1c,visor:0xffc72c,perk:{speed:1.05,maxHp:120,dmg:2,stealth:1}},
+  cap:{name:'CAPTAIN AMERICA',role:'SHIELD TANK',suit:0x1b3a6b,dark:0x0d1c38,visor:0x9fd0ff,shield:1,perk:{speed:1.0,maxHp:140,dmg:1.25,stealth:1}},
+  thor:{name:'THOR',role:'THUNDER STRIKER',suit:0x4a4f63,dark:0x23262f,visor:0xcfe4ff,cape:0xa31f2b,perk:{speed:0.98,maxHp:125,dmg:1.8,stealth:1}},
+  hulk:{name:'HULK',role:'SMASH BRUTE',suit:0x3f9e4d,dark:0x5b2d86,visor:0xcfffd9,skin:0x3f9e4d,scale:1.25,perk:{speed:1.0,maxHp:200,dmg:1.6,stealth:1}},
+  widow:{name:'BLACK WIDOW',role:'STEALTH AGENT',suit:0x17171f,dark:0x0a0a10,visor:0xff4d5e,perk:{speed:1.18,maxHp:100,dmg:1.15,stealth:0.45}}
 };
 const PERK={speed:1,maxHp:100,dmg:1,stealth:1};
 function applyChar(key){
-  const c=CHARS_META[key]||CHARS_META.volt;
+  const c=CHARS_META[key]||CHARS_META.ironman;
   PERK.speed=c.perk.speed;PERK.maxHp=c.perk.maxHp;PERK.dmg=c.perk.dmg;PERK.stealth=c.perk.stealth;
-  bodyRig.setSuit({suit:c.suit,dark:c.dark,visor:c.visor});
+  bodyRig.setSuit({suit:c.suit,dark:c.dark,visor:c.visor,skin:c.skin,hair:c.hair,cape:c.cape,shield:c.shield,robot:c.robot,glasses:c.glasses,belly:c.belly,scale:c.scale});
   chars.aria.name=c.name;
   player.maxHp=PERK.maxHp;
   if(!started)player.hp=PERK.maxHp;
@@ -93,10 +101,10 @@ scene.add(om8.group);
 /* NPCs */
 const survivors=[];
 {
-  const suits=[0xff8a3c,0x51e07a,0xc79bff];
-  for(let i=0;i<3;i++){
-    const s=makeSurvivor(suits[i]);
-    const x=(rng()-0.5)*160,z=-30+(rng()-0.5)*160;
+  const suits=[0xff8a3c,0x51e07a,0xc79bff,0x8a94b8,0xb88a5a,0x7d9e6a,0xa86f8a];
+  for(let i=0;i<14;i++){
+    const s=makeSurvivor(suits[i%suits.length]);
+    const x=(rng()-0.5)*300,z=-30+(rng()-0.5)*230;
     s.group.position.set(x,terrainHeight(x,z),z);
     s.waypoint=new THREE.Vector2(x,z);
     s.waitT=rng()*4;
@@ -231,15 +239,20 @@ function killCreature(c){
 }
 
 /* ===== Ravager patrol bots: PUBG-style enemies ===== */
-const bots=[];const botShots=[];
+const bots=[];const botShots=[];const tracers=[];let botSeq=0;
 function spawnBot(){
-  const b=makeBot();
+  const b=makeBot();b.name='RAVAGER-'+String(++botSeq).padStart(2,'0');
   let x,z,tries=0;
   do{x=(Math.random()*2-1)*200;z=-40+(Math.random()*2-1)*170;tries++;}
   while(tries<25&&Math.hypot(x-player.pos.x,z-player.pos.z)<55);
   b.group.position.set(x,terrainHeight(x,z),z);
   b.wp={x:(Math.random()*2-1)*200,z:-40+(Math.random()*2-1)*170};
   b.shootCd=1+Math.random()*2;b.t=Math.random()*10;b.state='patrol';
+  const barBg=new THREE.Sprite(new THREE.SpriteMaterial({color:0x0a0a14,transparent:true,opacity:0.75,depthWrite:false}));
+  barBg.scale.set(0.82,0.1,1);barBg.position.y=2.62;b.group.add(barBg);
+  const barFg=new THREE.Sprite(new THREE.SpriteMaterial({color:0xff2d55,depthWrite:false}));
+  barFg.scale.set(0.72,0.062,1);barFg.center.set(0,0.5);barFg.position.set(-0.36,2.62,0.001);
+  b.group.add(barFg);b.barFg=barFg;
   scene.add(b.group);bots.push(b);
 }
 function spawnBots(n){for(let i=0;i<n;i++)spawnBot();}
@@ -247,6 +260,7 @@ function killBot(b){
   b.dead=true;Sfx.kill();
   player.kills++;player.score+=50;
   toast('Ravager down +50');
+  feedMsg('YOU knocked '+b.name+'  +50');
   b.deathT=0.8;
   const m=currentMission();
   if(m&&m.type==='hunt')player.huntKills++;
@@ -290,10 +304,16 @@ function updateBots(dt){
       const dir=new THREE.Vector3(player.pos.x-b.group.position.x,(player.pos.y+1.2)-(b.group.position.y+1.5),player.pos.z-b.group.position.z).normalize();
       const s={pos:b.group.position.clone().add(new THREE.Vector3(0,1.5,0)).add(dir.clone().multiplyScalar(0.8)),dir,life:2.2};
       const sm=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,6),new THREE.MeshBasicMaterial({color:0xff2d55}));
-      sm.position.copy(s.pos);scene.add(sm);s.mesh=sm;botShots.push(s);
+      const halo=new THREE.Mesh(new THREE.SphereGeometry(0.24,8,6),new THREE.MeshBasicMaterial({color:0xff2d55,transparent:true,opacity:0.3}));
+      sm.add(halo);
+      sm.position.copy(s.pos);scene.add(sm);s.mesh=sm;s.fromName=b.name;botShots.push(s);
+      const tg=new THREE.BufferGeometry().setFromPoints([s.pos.clone(),s.pos.clone().add(dir.clone().multiplyScalar(7))]);
+      const tl=new THREE.Line(tg,new THREE.LineBasicMaterial({color:0xff5a77,transparent:true,opacity:0.75}));
+      scene.add(tl);tracers.push({line:tl,life:0.09});
       Sfx.tone(220,0.12,'sawtooth',0.12);
     }
     if(b.flashT!==undefined&&b.flashT>0){b.flashT-=dt;}
+    if(b.barFg)b.barFg.scale.x=Math.max(0.02,0.72*Math.max(0,b.hp)/3);
   }
   /* dead bots respawn elsewhere: the colony keeps fighting back */
   for(let i=bots.length-1;i>=0;i--){
@@ -311,6 +331,7 @@ function updateBots(dt){
     if(dp<1.4){
       player.hp=clamp(player.hp-7,0,player.maxHp);
       Sfx.hurt();
+      feedMsg((s.fromName||'RAVAGER')+' hit you  -7');
       const v=document.getElementById('dmgVignette');v.style.opacity='0.85';
       setTimeout(()=>{v.style.opacity='0';},220);
       scene.remove(s.mesh);botShots.splice(i,1);continue;
@@ -371,6 +392,14 @@ function toast(msg,danger){
   setTimeout(()=>{t.remove();},3200);
 }
 function bar(id,v){const el=$(id).querySelector('.fill');el.style.width=clamp(v,0,100)+'%';}
+function feedMsg(txt){
+  const f=document.getElementById('feed');if(!f)return;
+  const d=document.createElement('div');d.className='feedRow';d.textContent=txt;
+  f.prepend(d);
+  while(f.children.length>5)f.removeChild(f.lastChild);
+  setTimeout(()=>{d.style.opacity='0';},3600);
+  setTimeout(()=>{if(d.parentNode)d.parentNode.removeChild(d);},4200);
+}
 function setObjective(txt){$('objective').textContent=txt;}
 function banner(title){
   const b=$('banner');
@@ -401,6 +430,8 @@ function startMission(i){
   if(!m)return;
   banner('MISSION '+(i+1)+': '+m.title);
   setObjective(m.objective);
+  const mb=document.getElementById('missionBar');
+  if(mb){mb.style.display='block';mb.textContent='LEVEL '+(i+1)+' / '+STORY.length+' : '+m.title.toUpperCase();}
   say(m.lines,()=>{
     startCine(missionCineCenter(m));
     if(m.type==='defend'){/* generator interaction handled by prompt */}
@@ -778,6 +809,21 @@ function updateNPCs(dt,t){
   for(const s of survivors){
     if(s.waitT>0){s.waitT-=dt;}
     else{
+      let fx=0,fz=0,fleeing=false;
+      for(const b of bots){
+        if(b.dead)continue;
+        const bx=s.group.position.x-b.group.position.x,bz=s.group.position.z-b.group.position.z;
+        if(bx*bx+bz*bz<169){fx=bx;fz=bz;fleeing=true;break;}
+      }
+      if(fleeing){
+        const fl=Math.hypot(fx,fz)||1;
+        const vx=fx/fl*3.2,vz=fz/fl*3.2;
+        s.group.position.x+=vx*dt;s.group.position.z+=vz*dt;
+        s.group.position.y=terrainHeight(s.group.position.x,s.group.position.z);
+        s.group.rotation.y=Math.atan2(-vx,-vz)+Math.PI;
+        s.walkT=(s.walkT||0)+dt*8;s.setWalk(t*6+s.walkT,1.15);
+        continue;
+      }
       const dx=s.waypoint.x-s.group.position.x,dz=s.waypoint.y-s.group.position.z;
       const d=Math.hypot(dx,dz);
       if(d<1.5){s.waypoint.set((rng()-0.5)*300,-60+(rng()-0.5)*260);s.waitT=2+rng()*5;}

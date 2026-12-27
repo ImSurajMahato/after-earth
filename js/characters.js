@@ -53,6 +53,41 @@ export function makeHumanoid(opt={}){
   tip.position.z=0.44;gun.add(tip);
   gun.position.set(0,-0.42,0.14);foreR.add(gun);
 
+  /* v4 optional character features (hidden by default; setSuit toggles) */
+  const skinMat=new THREE.MeshStandardMaterial({color:0xf2c39b,roughness:0.6});
+  const hairMat=new THREE.MeshStandardMaterial({color:0x16130f,roughness:0.8});
+  const capeMat=new THREE.MeshStandardMaterial({color:0xa31f2b,roughness:0.65});
+  const headSkin=new THREE.Mesh(new THREE.SphereGeometry(0.195,18,14),skinMat);
+  headSkin.scale.set(1,1.08,1.04);headSkin.position.y=2.15;headSkin.visible=false;g.add(headSkin);
+  const hair=new THREE.Mesh(new THREE.SphereGeometry(0.208,14,10),hairMat);
+  hair.scale.set(0.98,0.7,0.98);hair.position.y=2.27;hair.visible=false;g.add(hair);
+  const cape=new THREE.Mesh(new THREE.BoxGeometry(0.66,0.8,0.035),capeMat);
+  cape.position.set(0,1.5,-0.33);cape.rotation.x=0.07;cape.visible=false;g.add(cape);
+  const shield=new THREE.Group();
+  const sd1=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.3,0.04,24),new THREE.MeshStandardMaterial({color:0x1b3a6b,metalness:0.5,roughness:0.4}));
+  sd1.rotation.x=Math.PI/2;
+  const sd2=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.038,8,28),new THREE.MeshBasicMaterial({color:0xd23b3b}));
+  const sd3=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,0.055,16),new THREE.MeshStandardMaterial({color:0xdfe7ff,metalness:0.6,roughness:0.3}));
+  sd3.rotation.x=Math.PI/2;sd3.position.z=0.03;
+  shield.add(sd1);shield.add(sd2);shield.add(sd3);
+  shield.position.set(-0.5,1.42,0.14);shield.rotation.y=Math.PI/2;shield.visible=false;g.add(shield);
+  const facePlate=new THREE.Mesh(new THREE.SphereGeometry(0.16,14,10),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.35}));
+  facePlate.scale.set(0.95,0.82,0.55);facePlate.position.set(0,2.13,0.085);facePlate.visible=false;g.add(facePlate);
+  const nose=new THREE.Mesh(new THREE.SphereGeometry(0.034,8,6),new THREE.MeshBasicMaterial({color:0xd23b3b}));
+  nose.position.set(0,2.17,0.215);nose.visible=false;g.add(nose);
+  const bell=new THREE.Mesh(new THREE.SphereGeometry(0.058,10,8),new THREE.MeshStandardMaterial({color:0xf5c542,metalness:0.85,roughness:0.2}));
+  bell.position.set(0,1.86,0.23);bell.visible=false;g.add(bell);
+  const glMat=new THREE.MeshStandardMaterial({color:0x14100c,roughness:0.3});
+  const gl1=new THREE.Mesh(new THREE.TorusGeometry(0.055,0.013,6,16),glMat);gl1.position.set(-0.078,2.16,0.17);
+  const gl2=gl1.clone();gl2.position.x=0.078;
+  const glB=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.014,0.014),glMat);glB.position.set(0,2.16,0.185);
+  const gls=new THREE.Group();gls.add(gl1);gls.add(gl2);gls.add(glB);gls.visible=false;g.add(gls);
+  const eyeMat=new THREE.MeshBasicMaterial({color:0x14100c});
+  const eL=new THREE.Mesh(new THREE.SphereGeometry(0.022,8,6),eyeMat);eL.position.set(-0.07,2.18,0.165);
+  const eR=eL.clone();eR.position.x=0.07;
+  const eyes=new THREE.Group();eyes.add(eL);eyes.add(eR);eyes.visible=false;g.add(eyes);
+  const belly=new THREE.Mesh(new THREE.SphereGeometry(0.36,14,10),matSuit);
+  belly.scale.set(1,0.6,0.82);belly.position.y=1.4;belly.visible=false;g.add(belly);
   /* blob shadow */
   const shadow=new THREE.Mesh(new THREE.CircleGeometry(0.55,16),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.35,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;shadow.position.y=0.03;g.add(shadow);
@@ -80,6 +115,26 @@ export function makeHumanoid(opt={}){
     if(c.suit!==undefined)matSuit.color.setHex(c.suit);
     if(c.dark!==undefined)matDark.color.setHex(c.dark);
     if(c.visor!==undefined){matVisor.color.setHex(c.visor);matGlow.color.setHex(c.visor);}
+    if(c.robot){
+      head.visible=false;visorM.visible=false;headSkin.visible=false;hair.visible=false;
+      facePlate.visible=true;nose.visible=true;bell.visible=true;eyes.visible=true;
+      gls.visible=!!c.glasses;
+    }else{
+      facePlate.visible=false;nose.visible=false;bell.visible=false;
+      if(c.skin!==undefined){
+        skinMat.color.setHex(c.skin);
+        head.visible=false;visorM.visible=false;headSkin.visible=true;eyes.visible=true;
+      }else{
+        head.visible=true;visorM.visible=true;headSkin.visible=false;eyes.visible=false;
+      }
+      hair.visible=!!c.hair;if(c.hair)hairMat.color.setHex(c.hair);
+      gls.visible=!!c.glasses;
+    }
+    cape.visible=!!c.cape;if(c.cape)capeMat.color.setHex(c.cape);
+    shield.visible=!!c.shield;
+    belly.visible=!!c.belly;
+    if(c.belly){torso.scale.set(1.38,1,1.04);}else{torso.scale.set(1.12,1,0.8);}
+    g.scale.setScalar(c.scale||1);
   };
   return rig;
 }
