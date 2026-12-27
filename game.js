@@ -2,7 +2,7 @@ import * as THREE from './lib/three.module.js';
 import {mulberry32,clamp,lerp,smoothstep,glowTexture} from './js/util.js';
 import {Sfx} from './js/audio.js';
 import {buildWorld,terrainHeight} from './js/world.js';
-import {makeHumanoid,makeFPPArms,makeOM8,makeCreature,makeSurvivor,makeDrLin} from './js/characters.js';
+import {makeHumanoid,makeBot,makeFPPArms,makeOM8,makeCreature,makeSurvivor,makeDrLin} from './js/characters.js';
 import {STORY} from './js/missions.js';
 import {api} from './js/net.js';
 
