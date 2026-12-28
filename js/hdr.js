@@ -1,6 +1,6 @@
 /* HDR graphics pipeline: linear half-float scene target, bright-pass + gaussian bloom,
    ACES tone-map composite with vignette, and a PMREM sky environment for PBR reflections. */
-import * as THREE from './lib/three.module.js';
+import * as THREE from '../lib/three.module.js';
 
 const VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
