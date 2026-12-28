@@ -432,7 +432,18 @@ export function buildWorld(scene, texBank, renderer) {
 
   // Detailed cliffside stratified rock overhang & boulders around Overlook (-10, 204) matching Screenshot 1!
   {
-    const rockGeo = new THREE.DodecahedronGeometry(1, 2);
+    const __rockData = WORLD_HIFI || {};
+    const loadRockGeo = (d) => {
+      if (!d) return null;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+      if (d.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+      g.setIndex(d.i);
+      g.computeBoundingSphere();
+      return g;
+    };
+    const rockGeo = loadRockGeo(__rockData.rock1) || new THREE.DodecahedronGeometry(1, 2);
     // Perturb vertices organically for sharp realistic stratified boulders (no smooth spheres)
     const p = rockGeo.attributes.position;
     for (let i = 0; i < p.count; i++) {
@@ -712,6 +723,21 @@ export function buildWorld(scene, texBank, renderer) {
     parent.add(m);
   }
 
+  const __hifiWCache = {};
+  function hifiW(name) {
+    if (!WORLD_HIFI || !WORLD_HIFI[name]) return null;
+    if (__hifiWCache[name]) return __hifiWCache[name];
+    const d = WORLD_HIFI[name];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+    if (d.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+    g.setIndex(d.i);
+    g.computeBoundingSphere();
+    __hifiWCache[name] = g;
+    return g;
+  }
+
   for (const b of CITY_BUILDINGS) {
     const g = new THREE.Group();
     g.position.set(b.x, CITY_Y, b.z);
@@ -724,11 +750,18 @@ export function buildWorld(scene, texBank, renderer) {
       m1.position.y = bodyH * 0.5; m1.castShadow = true; m1.receiveShadow = true;
       g.add(m1);
 
-      // Architectural concrete frame bands & corner pilasters
-      for (const fy of [0.28, 0.58, 0.96]) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.5, 0.75, b.d + 0.5), concreteMat);
-        band.position.y = bodyH * fy;
-        g.add(band);
+      // Architectural concrete frame bands & corner pilasters (Blender shell when available)
+      const shellGeo = hifiW('bldg_' + b.id);
+      if (shellGeo) {
+        const shell = new THREE.Mesh(shellGeo, concreteMat);
+        shell.castShadow = true; shell.receiveShadow = true;
+        g.add(shell);
+      } else {
+        for (const fy of [0.28, 0.58, 0.96]) {
+          const band = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.5, 0.75, b.d + 0.5), concreteMat);
+          band.position.y = bodyH * fy;
+          g.add(band);
+        }
       }
 
       let topY = bodyH;

@@ -44,6 +44,7 @@ function hifiGeo(name) {
   g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+  if (d.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
   g.setIndex(d.i);
   g.computeBoundingSphere();
   __hifiCache[name] = g;
@@ -147,12 +148,17 @@ export function makeHeroRig(texBank, opts = {}) {
     const ankle = new THREE.Group();
     ankle.position.set(0, -0.41, 0);
     knee.add(ankle);
-    const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.058, 0.15, 14), matBoot);
-    bootShaft.position.set(0, 0.01, 0); bootShaft.castShadow = true; ankle.add(bootShaft);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.076, 0.235), matBoot);
-    foot.position.set(0, -0.062, 0.056); foot.castShadow = true; ankle.add(foot);
-    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), matArmor);
-    toeCap.scale.set(1.02, 0.60, 1.15); toeCap.position.set(0, -0.065, 0.152); ankle.add(toeCap);
+    if (hifiGeo('boot')) {
+      const bootM = new THREE.Mesh(hifiGeo('boot'), matBoot);
+      bootM.castShadow = true; ankle.add(bootM);
+    } else {
+      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.058, 0.15, 14), matBoot);
+      bootShaft.position.set(0, 0.01, 0); bootShaft.castShadow = true; ankle.add(bootShaft);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.076, 0.235), matBoot);
+      foot.position.set(0, -0.062, 0.056); foot.castShadow = true; ankle.add(foot);
+      const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), matArmor);
+      toeCap.scale.set(1.02, 0.60, 1.15); toeCap.position.set(0, -0.065, 0.152); ankle.add(toeCap);
+    }
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.030, 0.255), matStrap);
     sole.position.set(0, -0.098, 0.056); ankle.add(sole);
 
@@ -327,24 +333,33 @@ export function makeHeroRig(texBank, opts = {}) {
   }
   skullGeo.computeVertexNormals();
   const skull = new THREE.Mesh(skullGeo, headMat);
+  if (hifiGeo('head')) skull.geometry = hifiGeo('head');
   skull.castShadow = true; headG.add(skull);
 
-  const noseGeo = hifiGeo('nose');
-  const nose = new THREE.Mesh(noseGeo || new THREE.ConeGeometry(0.016, 0.048, 8), matSkin);
-  if (noseGeo) nose.position.set(0, 0, 0);
-  else { nose.rotation.x = Math.PI * 0.48; nose.position.set(0, -0.008, 0.110); }
-  headG.add(nose);
+  if (!hifiGeo('head')) {
+    const noseGeo = hifiGeo('nose');
+    const nose = new THREE.Mesh(noseGeo || new THREE.ConeGeometry(0.016, 0.048, 8), matSkin);
+    if (noseGeo) nose.position.set(0, 0, 0);
+    else { nose.rotation.x = Math.PI * 0.48; nose.position.set(0, -0.008, 0.110); }
+    headG.add(nose);
+  }
   const facialGeo = hifiGeo('facial');
   if (facialGeo) {
     const facial = new THREE.Mesh(facialGeo, matSkin);
     facial.castShadow = true; headG.add(facial);
   }
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), matSkin);
-    ear.scale.set(0.45, 1.0, 0.72); ear.position.set(side * 0.100, -0.004, -0.008); headG.add(ear);
-    const concha = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), matSkin);
-    concha.scale.set(0.5, 0.85, 0.55); concha.position.set(side * 0.106, -0.006, -0.004);
-    concha.rotation.y = side * 0.5; headG.add(concha);
+    const earGeo = hifiGeo(side < 0 ? 'earL' : 'earR');
+    if (earGeo) {
+      const ear = new THREE.Mesh(earGeo, matSkin);
+      ear.position.set(side * 0.098, -0.030, -0.008); ear.castShadow = true; headG.add(ear);
+    } else {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), matSkin);
+      ear.scale.set(0.45, 1.0, 0.72); ear.position.set(side * 0.100, -0.004, -0.008); headG.add(ear);
+      const concha = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), matSkin);
+      concha.scale.set(0.5, 0.85, 0.55); concha.position.set(side * 0.106, -0.006, -0.004);
+      concha.rotation.y = side * 0.5; headG.add(concha);
+    }
   }
 
   // 4 Distinct 3D Hairstyles!
@@ -462,20 +477,26 @@ export function makeHeroRig(texBank, opts = {}) {
     if (!cfg.isCivilian) {
       const bracerGlow = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.14, 0.014), matAccent);
       bracerGlow.position.set(side * 0.044, -0.13, 0.026); el.add(bracerGlow);
-      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.075, 0.052), matBoot);
-      palm.position.set(0, -0.258, 0.002); palm.castShadow = true; el.add(palm);
-      const knuckleRow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.048), matStrap);
-      knuckleRow.position.set(0, -0.292, 0.002); el.add(knuckleRow);
-      for (let fi = 0; fi < 4; fi++) {
-        const fg = new THREE.Mesh(new THREE.BoxGeometry(0.0115, 0.06, 0.0125), matBoot);
-        fg.position.set(-0.021 + fi * 0.014, -0.326, 0.004);
-        fg.rotation.x = fi === 0 ? 0.22 : fi === 3 ? -0.16 : 0.05;
-        el.add(fg);
+      const handGeo = hifiGeo(side < 0 ? 'handL' : 'handR');
+      if (handGeo) {
+        const hand = new THREE.Mesh(handGeo, matBoot);
+        hand.position.set(0, -0.225, 0.002); hand.castShadow = true; el.add(hand);
+      } else {
+        const palm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.075, 0.052), matBoot);
+        palm.position.set(0, -0.258, 0.002); palm.castShadow = true; el.add(palm);
+        const knuckleRow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.048), matStrap);
+        knuckleRow.position.set(0, -0.292, 0.002); el.add(knuckleRow);
+        for (let fi = 0; fi < 4; fi++) {
+          const fg = new THREE.Mesh(new THREE.BoxGeometry(0.0115, 0.06, 0.0125), matBoot);
+          fg.position.set(-0.021 + fi * 0.014, -0.326, 0.004);
+          fg.rotation.x = fi === 0 ? 0.22 : fi === 3 ? -0.16 : 0.05;
+          el.add(fg);
+        }
+        const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.05, 0.013), matBoot);
+        thumb.position.set(-side * 0.031, -0.283, 0.022);
+        thumb.rotation.z = side * 0.55; thumb.rotation.x = 0.3;
+        el.add(thumb);
       }
-      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.05, 0.013), matBoot);
-      thumb.position.set(-side * 0.031, -0.283, 0.022);
-      thumb.rotation.z = side * 0.55; thumb.rotation.x = 0.3;
-      el.add(thumb);
       if (side === -1) {
         const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.062, 0.072), matArmor);
         wrist.position.set(0, -0.20, 0); el.add(wrist);
@@ -483,8 +504,14 @@ export function makeHeroRig(texBank, opts = {}) {
         wGlow.position.set(-0.02, -0.20, 0.038); el.add(wGlow);
       }
     } else {
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.040, 8, 8), matSkin);
-      hand.position.y = -0.27; el.add(hand);
+      const handGeo = hifiGeo(side < 0 ? 'handL' : 'handR');
+      if (handGeo) {
+        const hand = new THREE.Mesh(handGeo, matSkin);
+        hand.position.set(0, -0.24, 0.002); hand.castShadow = true; el.add(hand);
+      } else {
+        const hand = new THREE.Mesh(new THREE.SphereGeometry(0.040, 8, 8), matSkin);
+        hand.position.y = -0.27; el.add(hand);
+      }
     }
     return { sh, el };
   }
