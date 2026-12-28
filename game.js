@@ -796,6 +796,7 @@ function updatePlayer(dt) {
   hero.animate(dt, {
     speed: player.speed, sprint, crouch: player.crouch, airborne: !player.onGround, climbing: player.climbing,
     swim, aiming: aiming || firingHold, aimPitch: camPitch, turnDelta, dodge: player.dodgeT / 0.46,
+    falling: !player.onGround && player.vy < -5,
     recoil: player.recoil, stagger: player.hitShake > 0.15 ? 1 : 0,
   });
 

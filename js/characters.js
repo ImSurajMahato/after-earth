@@ -656,7 +656,7 @@ export function makeHeroRig(texBank, opts = {}) {
     const {
       speed = 0, sprint = false, crouch = false, airborne = false, swim = false,
       climbing = false, aiming = false, aimPitch = 0, turnDelta = 0,
-      dodge = 0, zombie = false, recoil = 0, stagger = 0, dead = false,
+      dodge = 0, zombie = false, recoil = 0, stagger = 0, dead = false, falling = false,
     } = state;
     animT += dt;
 
@@ -695,10 +695,24 @@ export function makeHeroRig(texBank, opts = {}) {
       legL.hip.rotation.x = -k * 0.45; legR.hip.rotation.x = k * 0.45;
       legL.knee.rotation.x = 0.25; legR.knee.rotation.x = 0.25;
     } else if (airborne) {
-      torsoG.rotation.x = 0.16;
-      legL.hip.rotation.x = -0.45; legL.knee.rotation.x = 0.65;
-      legR.hip.rotation.x = 0.28; legR.knee.rotation.x = 0.50;
-      armL.sh.rotation.set(-0.45, 0, 0.38); armR.sh.rotation.set(-0.35, 0, -0.38);
+      if (falling) {
+        /* Real freefall panic: windmilling arms, cycling legs, tumbling torso (airship drop!) */
+        const w = animT * 13.0, s1 = Math.sin(w), s2 = Math.sin(w + 1.2), s3 = Math.sin(w * 0.5);
+        torsoG.rotation.x = 0.34 + s3 * 0.14;
+        torsoG.rotation.z = Math.sin(w * 0.72) * 0.22;
+        torsoG.rotation.y = Math.sin(w * 0.45) * 0.10;
+        armL.sh.rotation.set(-2.5 + s1 * 0.9, 0, 0.7 + s2 * 0.35);
+        armR.sh.rotation.set(-2.5 - s2 * 0.9, 0, -0.7 - s1 * 0.35);
+        armL.el.rotation.x = -0.9 - Math.max(0, s1) * 0.5;
+        armR.el.rotation.x = -0.9 - Math.max(0, -s2) * 0.5;
+        legL.hip.rotation.x = -0.5 + s1 * 0.55; legL.knee.rotation.x = 0.9 + s2 * 0.45;
+        legR.hip.rotation.x = 0.15 - s2 * 0.55; legR.knee.rotation.x = 0.75 - s1 * 0.4;
+      } else {
+        torsoG.rotation.x = 0.16;
+        legL.hip.rotation.x = -0.45; legL.knee.rotation.x = 0.65;
+        legR.hip.rotation.x = 0.28; legR.knee.rotation.x = 0.50;
+        armL.sh.rotation.set(-0.45, 0, 0.38); armR.sh.rotation.set(-0.35, 0, -0.38);
+      }
     } else if (speed > 0.25) {
       const freq = sprint ? 12.6 : zombie ? 5.8 : crouch ? 5.6 : 8.4;
       const amp = sprint ? 0.85 : zombie ? 0.42 : crouch ? 0.38 : 0.54;
