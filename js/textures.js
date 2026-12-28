@@ -167,96 +167,156 @@ export function createTextureBank(renderer) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   };
 
-  /* Procedural anatomical face albedo for Three.js head sphere (+X right, +Z front facing U=0.25 or configured rotation) */
-  bank.makeFaceTexture = (skinHex = '#d8a688', hairHex = '#1f1813', beard = true) => {
+  /* Carbon-fiber diagonal armor weave micro-normal map (for sleek PUBG/sci-fi plating) */
+  bank.carbonArmorNrm = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 4) {
+      for (let x = 0; x < 128; x += 8) {
+        const off = ((y / 4) % 2) * 4;
+        g.fillStyle = 'rgb(154,142,250)'; g.fillRect((x + off) % 128, y, 4, 2);
+        g.fillStyle = 'rgb(104,116,250)'; g.fillRect((x + off + 4) % 128, y + 2, 4, 2);
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6);
+    return t;
+  })();
+
+  /* Stylized woven cloak texture with sharp futuristic emblem (matching battleground concept) */
+  bank.makeCapeTexture = (baseHex = 0x1d232e, accentHex = '#e6f4ff') => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 512;
+    const g = c.getContext('2d');
+    const col = '#' + Number(baseHex).toString(16).padStart(6, '0');
+    g.fillStyle = col; g.fillRect(0, 0, 256, 512);
+    // Vertical fabric drapery folds + lower wear gradient
+    for (let i = 0; i < 9; i++) {
+      const fx = i * 30;
+      const fg = g.createLinearGradient(fx, 0, fx + 28, 0);
+      fg.addColorStop(0, 'rgba(0,0,0,0.34)'); fg.addColorStop(0.5, 'rgba(255,255,255,0.06)'); fg.addColorStop(1, 'rgba(0,0,0,0.28)');
+      g.fillStyle = fg; g.fillRect(fx, 0, 30, 512);
+    }
+    const bot = g.createLinearGradient(0, 340, 0, 512);
+    bot.addColorStop(0, 'rgba(0,0,0,0)'); bot.addColorStop(1, 'rgba(0,0,0,0.52)');
+    g.fillStyle = bot; g.fillRect(0, 340, 256, 172);
+    // Sharp wing/chevron insignia
+    g.strokeStyle = accentHex; g.fillStyle = accentHex; g.globalAlpha = 0.85; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(128, 128); g.lineTo(176, 200); g.lineTo(148, 200); g.lineTo(128, 166); g.lineTo(108, 200); g.lineTo(80, 200); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(92, 218); g.lineTo(128, 266); g.lineTo(164, 218); g.stroke();
+    g.beginPath(); g.moveTo(128, 286); g.lineTo(128, 340); g.lineWidth = 3; g.stroke();
+    g.globalAlpha = 0.25; g.fillRect(10, 0, 4, 512); g.fillRect(242, 0, 4, 512);
+    g.globalAlpha = 1;
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
+    return t;
+  };
+
+  /* Procedural anatomical face albedo (supports 4 beard/face styles + scars + iris color) */
+  bank.makeFaceTexture = (skinHex = '#d8a688', hairHex = '#1f1813', beard = true, faceStyle = 'stubble') => {
     const c = document.createElement('canvas'); c.width = 512; c.height = 256;
     const g = c.getContext('2d');
     g.fillStyle = skinHex; g.fillRect(0, 0, 512, 256);
-    // Warm blush & subtle cheek contour
-    const cx = 256, cy = 128;
-    // Ambient occlusion under chin & temples
+    const cx = 256;
+    // Ambient occlusion & forehead/jaw shading
     const bg = g.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0.0, 'rgba(20,14,10,0.45)');
-    bg.addColorStop(0.22, 'rgba(20,14,10,0.0)');
-    bg.addColorStop(0.75, 'rgba(30,15,10,0.05)');
-    bg.addColorStop(1.0, 'rgba(20,12,8,0.42)');
+    bg.addColorStop(0.0, 'rgba(18,12,8,0.48)');
+    bg.addColorStop(0.20, 'rgba(18,12,8,0.0)');
+    bg.addColorStop(0.68, 'rgba(28,14,10,0.06)');
+    bg.addColorStop(1.0, 'rgba(18,10,6,0.48)');
     g.fillStyle = bg; g.fillRect(0, 0, 512, 256);
-
-    // Subtle facial stubble / trimmed beard matching Screenshot 2
-    if (beard) {
-      const sg = g.createRadialGradient(cx, 188, 12, cx, 184, 72);
-      sg.addColorStop(0, 'rgba(28,22,18,0.58)');
-      sg.addColorStop(0.65, 'rgba(28,22,18,0.34)');
-      sg.addColorStop(1, 'rgba(28,22,18,0)');
-      g.fillStyle = sg; g.fillRect(cx - 86, 132, 172, 110);
-      // Fine bristle dots
-      g.fillStyle = 'rgba(24,18,14,0.35)';
-      for (let i = 0; i < 1100; i++) {
-        const rx = cx + (((i * 73) % 1000) / 1000 - 0.5) * 114;
-        const ry = 152 + (((i * 127) % 1000) / 1000) * 68;
-        const dx = (rx - cx) / 57, dy = (ry - 186) / 38;
-        if (dx * dx + dy * dy < 1.0 && !(Math.abs(rx - cx) < 16 && ry > 158 && ry < 170)) {
-          g.fillRect(rx, ry, 1.4, 2.0);
-        }
-      }
-      // Mustache band
-      g.fillStyle = 'rgba(26,20,16,0.55)';
-      g.beginPath(); g.ellipse(cx, 160, 21, 5.5, 0, 0, Math.PI * 2); g.fill();
+    // Side cheekbone sculpting
+    for (const side of [-1, 1]) {
+      const ck = g.createRadialGradient(cx + side * 66, 150, 8, cx + side * 66, 150, 44);
+      ck.addColorStop(0, 'rgba(28,14,10,0.22)'); ck.addColorStop(1, 'rgba(28,14,10,0)');
+      g.fillStyle = ck; g.fillRect(cx + side * 66 - 48, 100, 96, 100);
     }
 
-    // Cheek warmth
+    // Beard / Stubble / Goatee / Clean
+    const bMode = beard === false ? 'clean' : (faceStyle === 'full' || faceStyle === 'goatee' || faceStyle === 'clean' ? faceStyle : 'stubble');
+    if (bMode !== 'clean') {
+      const rad = bMode === 'full' ? 78 : bMode === 'goatee' ? 38 : 70;
+      const alpha = bMode === 'full' ? 0.78 : bMode === 'goatee' ? 0.68 : 0.44;
+      const sg = g.createRadialGradient(cx, 190, 10, cx, 186, rad);
+      sg.addColorStop(0, `rgba(24,18,14,${alpha})`);
+      sg.addColorStop(0.68, `rgba(24,18,14,${alpha * 0.55})`);
+      sg.addColorStop(1, 'rgba(24,18,14,0)');
+      g.fillStyle = sg; g.fillRect(cx - 88, 134, 176, 114);
+      g.fillStyle = `rgba(20,14,10,${alpha * 0.5})`;
+      const dots = bMode === 'full' ? 1800 : 900;
+      for (let i = 0; i < dots; i++) {
+        const rx = cx + (((i * 73) % 1000) / 1000 - 0.5) * (bMode === 'goatee' ? 54 : 118);
+        const ry = 152 + (((i * 127) % 1000) / 1000) * 68;
+        const dx = (rx - cx) / (bMode === 'goatee' ? 28 : 58), dy = (ry - 186) / 38;
+        if (dx * dx + dy * dy < 1.0 && !(Math.abs(rx - cx) < 16 && ry > 158 && ry < 171)) {
+          g.fillRect(rx, ry, 1.5, 2.2);
+        }
+      }
+      g.fillStyle = `rgba(22,16,12,${alpha * 0.72})`;
+      g.beginPath(); g.ellipse(cx, 160, 21, 5.2, 0, 0, Math.PI * 2); g.fill();
+    }
+
+    // Cheek warmth & bridge contour
     for (const side of [-1, 1]) {
       const cg = g.createRadialGradient(cx + side * 34, 138, 4, cx + side * 34, 138, 28);
-      cg.addColorStop(0, 'rgba(185,95,82,0.22)');
-      cg.addColorStop(1, 'rgba(185,95,82,0)');
+      cg.addColorStop(0, 'rgba(185,95,82,0.20)'); cg.addColorStop(1, 'rgba(185,95,82,0)');
       g.fillStyle = cg; g.fillRect(cx + side * 34 - 30, 108, 60, 60);
     }
 
-    // Brow ridges & crisp dark eyebrows
-    for (const side of [-1, 1]) {
-      g.strokeStyle = hairHex; g.lineWidth = 6.5; g.lineCap = 'round';
-      g.beginPath();
-      g.moveTo(cx + side * 12, 104);
-      g.quadraticCurveTo(cx + side * 28, 97, cx + side * 44, 103);
-      g.stroke();
-      // Under-brow AO shadow
-      g.fillStyle = 'rgba(55,32,24,0.24)';
-      g.beginPath(); g.ellipse(cx + side * 26, 113, 16, 7, 0, 0, Math.PI * 2); g.fill();
+    // Optional battle scar on left cheek & brow
+    if (faceStyle === 'scar') {
+      g.strokeStyle = 'rgba(155,72,62,0.62)'; g.lineWidth = 2.6;
+      g.beginPath(); g.moveTo(cx + 30, 92); g.lineTo(cx + 42, 138); g.stroke();
+      g.strokeStyle = 'rgba(255,220,200,0.35)'; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(cx + 32, 92); g.lineTo(cx + 44, 138); g.stroke();
     }
 
-    // Realistic eyes (sclera + green-hazel iris + pupil + specular catchlight + upper lash line)
+    // Sharp arched eyebrows & deep eye-socket AO
     for (const side of [-1, 1]) {
-      const ex = cx + side * 26, ey = 116;
-      g.fillStyle = '#ece9e1';
-      g.beginPath(); g.ellipse(ex, ey, 10.5, 5.5, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#4c6148';
-      g.beginPath(); g.arc(ex, ey, 4.8, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#121214';
+      g.strokeStyle = hairHex; g.lineWidth = 6.2; g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(cx + side * 11, 104);
+      g.quadraticCurveTo(cx + side * 27, 96, cx + side * 44, 102);
+      g.stroke();
+      g.fillStyle = 'rgba(42,24,18,0.28)';
+      g.beginPath(); g.ellipse(cx + side * 26, 113, 17, 8, 0, 0, Math.PI * 2); g.fill();
+    }
+
+    // Detailed realistic eyes (almond shape, dark iris ring, catchlight)
+    for (const side of [-1, 1]) {
+      const ex = cx + side * 26, ey = 115;
+      g.fillStyle = '#eeeae2';
+      g.beginPath(); g.ellipse(ex, ey, 11, 5.4, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = faceStyle === 'scar' ? '#4d6b7c' : '#4f6246';
+      g.beginPath(); g.arc(ex, ey, 4.9, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#121216';
       g.beginPath(); g.arc(ex, ey, 2.5, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#ffffff';
-      g.beginPath(); g.arc(ex + 1.8, ey - 1.5, 1.3, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#1d1410'; g.lineWidth = 2.6;
-      g.beginPath(); g.moveTo(ex - 11, ey + 0.5); g.quadraticCurveTo(ex, ey - 7, ex + 11, ey + 0.5); g.stroke();
+      g.beginPath(); g.arc(ex + 1.8, ey - 1.6, 1.35, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#18100c'; g.lineWidth = 2.8;
+      g.beginPath(); g.moveTo(ex - 11.5, ey + 0.4); g.quadraticCurveTo(ex, ey - 7.4, ex + 11.5, ey + 0.4); g.stroke();
+      g.strokeStyle = 'rgba(45,25,18,0.35)'; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(ex - 10, ey + 3.2); g.quadraticCurveTo(ex, ey + 6.5, ex + 10, ey + 3.2); g.stroke();
     }
 
-    // Nose bridge highlight & subtle shadow
-    g.fillStyle = 'rgba(255,236,220,0.22)';
-    g.fillRect(cx - 4, 112, 8, 28);
-    g.fillStyle = 'rgba(85,48,36,0.28)';
-    g.beginPath(); g.ellipse(cx - 6, 146, 4.5, 2.6, 0, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(cx + 6, 146, 4.5, 2.6, 0, 0, Math.PI * 2); g.fill();
+    // Nose bridge specular & nostrils
+    g.fillStyle = 'rgba(255,238,220,0.28)'; g.fillRect(cx - 3.5, 112, 7, 30);
+    g.fillStyle = 'rgba(72,40,30,0.32)';
+    g.beginPath(); g.ellipse(cx - 6.5, 146, 4.6, 2.5, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(cx + 6.5, 146, 4.6, 2.5, 0, 0, Math.PI * 2); g.fill();
 
-    // Sculpted lips
-    g.fillStyle = '#a06a60';
-    g.beginPath(); g.ellipse(cx, 170, 15, 4.8, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(58,28,24,0.65)'; g.lineWidth = 1.8;
-    g.beginPath(); g.moveTo(cx - 16, 169.5); g.quadraticCurveTo(cx, 171, cx + 16, 169.5); g.stroke();
+    // Sculpted lips with lower specular highlight
+    g.fillStyle = '#9c645c';
+    g.beginPath(); g.ellipse(cx, 170, 15.5, 4.9, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,215,205,0.26)';
+    g.beginPath(); g.ellipse(cx, 172.5, 8, 1.6, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(48,20,18,0.72)'; g.lineWidth = 1.8;
+    g.beginPath(); g.moveTo(cx - 16, 169.5); g.quadraticCurveTo(cx, 171.2, cx + 16, 169.5); g.stroke();
 
-    // Hairline wrap at top/back
+    // Sideburns & hairline
     g.fillStyle = hairHex;
     g.fillRect(0, 0, 512, 46);
-    g.fillRect(0, 0, 112, 168);
-    g.fillRect(400, 0, 112, 168);
+    g.fillRect(0, 0, 114, 168);
+    g.fillRect(398, 0, 114, 168);
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;

@@ -9,6 +9,7 @@
 </head>
 <body>
   <canvas id="c"></canvas>
+  <div id="photoFilterLayer"></div>
   <div id="vignette"></div>
   <div id="dmgVignette"></div>
   <div id="lightningFlash"></div>
@@ -16,49 +17,80 @@
   <div id="lbTop"></div>
   <div id="lbBot"></div>
 
-  <!-- ========== MAIN MENU (Full-Bleed Key Art) ========== -->
+  <!-- ========== 1. ANIMATED LOADING SCREEN ========== -->
+  <div id="loadingScreen">
+    <div id="loadBg"></div>
+    <div class="loadOverlay">
+      <div class="loadEmblem">
+        <svg viewBox="0 0 64 64"><path d="M36 4 10 36h18l-4 24 30-34H36l0-22Z" fill="#38c8ff"/></svg>
+      </div>
+      <div class="loadTitle">SURVIVOR SPARK</div>
+      <div class="loadBarWrap"><div id="loadBarFill"></div></div>
+      <div id="loadStatus">Initializing 10 biome worlds... 0%</div>
+      <div id="loadTip">Tip: Hold LMB for full-auto AK-47 fire &middot; Press [5] for Frag Grenade</div>
+    </div>
+  </div>
+
+  <!-- ========== 2. ANIMATED ACCOUNT LOGIN SCREEN ========== -->
+  <div id="loginScreen">
+    <div id="loginBg"></div>
+    <div class="loginCard">
+      <div class="loginBrand">&#9889; SURVIVOR SPARK</div>
+      <div class="loginSub">Operative Access Terminal</div>
+      <div class="loginTabs">
+        <button id="lgTabIn" class="tabBtn active">Sign In</button>
+        <button id="lgTabUp" class="tabBtn">Create Account</button>
+      </div>
+      <form id="lgForm" onsubmit="return false;" style="display:flex;flex-direction:column;gap:12px">
+        <input id="lgUser" type="text" placeholder="Username (3-16 letters, numbers, _)" autocomplete="username" />
+        <input id="lgPass" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" />
+        <div id="lgMsg"></div>
+        <button id="btnLgSubmit" type="submit" class="btn gold full">Sign In</button>
+      </form>
+      <button id="btnLgGuest" type="button" class="btn primary full">Play as Guest</button>
+    </div>
+  </div>
+
+  <!-- ========== 3. CLEAN CINEMATIC MAIN MENU (NO engine/tech text footer!) ========== -->
   <div id="menu">
     <div id="menuBg"></div>
     <div id="menuScrim"></div>
+    <button id="btnMenuGear" class="iconFab topRight" title="Settings">&#9881;</button>
     <div class="menuContent">
-      <div class="menuEyebrow">10 Worlds &middot; Zombies &middot; Spark Store &middot; Missions</div>
+      <div class="menuEyebrow">10 Worlds &middot; Full-Auto Combat &middot; Spark Store</div>
       <div class="menuTitle">SURVIVOR<br>SPARK</div>
-      <div class="menuSub">Multi-World Action Sandbox</div>
-      <p class="menuDesc">
-        Battle zombies, armored brutes &amp; Titan bosses across 10 Earth and sci-fi worlds. Earn <b style="color:#ffe066">&#9889; Spark</b>, buy outfits, upgrade 4 weapons, unlock level powers, and customize 3 drivable vehicles.
-      </p>
+      <div class="menuSub" id="menuUserTag">Multi-World Action Sandbox</div>
       <div class="menuButtons">
-        <button id="btnStart" class="btn primary">Play Game</button>
-        <button id="btnContinue" class="btn" style="display:none">Continue Save</button>
+        <button id="btnStart" class="btn gold">Play Game</button>
+        <button id="btnContinue" class="btn primary" style="display:none">Continue Save</button>
         <button id="btnMenuWorlds" class="btn">10 Worlds / Maps</button>
+        <button id="btnMenuChar" class="btn">Character &amp; Clothes</button>
+        <button id="btnMenuStore" class="btn">&#9889; Store</button>
         <button id="btnMenuSaves" class="btn">Load Save</button>
         <button id="btnMenuSettings" class="btn">Settings</button>
       </div>
     </div>
-    <div class="menuFoot">
-      WebGL2 / Three.js r160 Playable Build &middot; UE5 Migration Guide Included<br>
-      WASD Move &middot; Q Dodge &middot; F Vehicle &middot; B Store &middot; J Missions &middot; M Map &middot; 1-4 Powers &middot; Esc Pause
-    </div>
   </div>
 
-  <!-- ========== IN-GAME AAA HUD ========== -->
+  <!-- ========== 4. IN-GAME AAA BATTLEGROUND HUD ========== -->
   <div id="hud">
     <div id="hudTL">
       <div class="profileRow">
-        <div id="portraitBox"><img src="./assets/hero_portrait.jpg" alt="Protagonist" /></div>
+        <div id="portraitBox"><img src="./assets/hero_portrait.jpg" alt="Operative" /></div>
         <div class="barsCol">
           <div class="statBar" id="hpBar"><div class="fill"></div></div>
           <div class="statBar sm" id="stamBar"><div class="fill"></div></div>
           <div class="metaLine">
             <span id="lvlBadge">Lv. 1</span>
             <span id="opName">KAEL VANCE</span>
-            <span id="sparkPill">&#9889; <span id="sparkVal">300</span></span>
+            <span id="goldPill">&#129689; <span id="goldVal">1200</span></span>
+            <span id="sparkPill">&#9889; <span id="sparkVal">500</span></span>
           </div>
         </div>
       </div>
       <div id="missionBox">
         <div class="mHead"><span>&#9670;</span> <span id="missionDiff">EASY</span> &middot; <span id="missionTitle">The Drop</span></div>
-        <div id="missionObj">Cross South Arch Bridge checkpoints</div>
+        <div id="missionObj">Cross South Arch Bridge (0/3)</div>
         <div id="missionDist">0 m</div>
       </div>
     </div>
@@ -73,7 +105,13 @@
       <div id="bossTrack"><div id="bossFill"></div></div>
     </div>
 
+    <div id="comboBadge">Combo x<span id="comboNum">2</span></div>
+
     <div id="hudTR">
+      <div class="trTopBtns">
+        <button id="hudPhotoBtn" class="hudMiniBtn" title="Photo Mode (P)">&#128247;</button>
+        <button id="hudSettingsBtn" class="hudMiniBtn" title="Settings (O)">&#9881;</button>
+      </div>
       <canvas id="minimap" width="184" height="184" title="Open World Map (M)"></canvas>
       <div id="worldPill">Vanguard Valley &middot; Earth</div>
       <div id="envPill">18:15 &middot; Sunny</div>
@@ -114,114 +152,216 @@
     <div id="hudBR">
       <div id="weaponBox">
         <div class="wpnRow">
-          <svg width="58" height="22" viewBox="0 0 64 24" fill="none" stroke="#e9f1f9" stroke-width="2">
+          <div class="nadeBox" title="Throw Frag Grenade [5]">&#128163; <span id="nadeCnt">3</span><small>[5]</small></div>
+          <svg width="56" height="22" viewBox="0 0 64 24" fill="none" stroke="#e9f1f9" stroke-width="2">
             <path d="M4 12h44l10 1v3l-10 1H32l-4 5h-5l3-5H16l-3 4H8l2-4H4v-5Z" fill="#e9f1f9"/>
           </svg>
           <div><span id="ammoNow">30</span><span id="ammoSep">|</span><span id="ammoRes">180</span></div>
         </div>
         <div id="ammoBar"><div></div></div>
-        <div id="wpnName">MR-4 RECON CARBINE Lv.1 &middot; [Z/X] SWITCH &middot; [R] RELOAD</div>
+        <div id="wpnName">MR-4 RECON CARBINE &middot; HOLD LMB AUTO &middot; [Z/X]</div>
       </div>
       <div id="speedoBox">
-        <div class="spdTop">
-          <span id="spdVal">0</span><span id="spdUnit">KM/H</span>
-          <span id="gearBadge">N</span>
-        </div>
+        <div class="spdTop"><span id="spdVal">0</span><span id="spdUnit">KM/H</span><span id="gearBadge">N</span></div>
         <div id="rpmTrack"><div id="rpmFill"></div></div>
-        <div class="vehMeta">
-          <span id="vehNameLbl">ATLAS X4</span>
-          <span id="fuelLbl">FUEL 100%</span>
-          <span id="dmgLbl">OK</span>
-        </div>
+        <div class="vehMeta"><span id="vehNameLbl">ATLAS X4</span><span id="fuelLbl">FUEL 100%</span><span id="dmgLbl">OK</span></div>
       </div>
     </div>
 
     <div id="quickBar">
       <span><b>Q</b>Dodge</span>
+      <span><b>5</b>Grenade</span>
       <span><b>B</b>Store</span>
+      <span><b>K</b>Character</span>
+      <span><b>I</b>Inv</span>
+      <span><b>U</b>Skills</span>
+      <span><b>Y</b>Base</span>
       <span><b>J</b>Missions</span>
-      <span><b>K</b>Clothes</span>
-      <span><b>G</b>Garage</span>
       <span><b>M</b>Map</span>
-      <span><b>N</b>Day/Night</span>
-      <span><b>T</b>Weather</span>
+      <span><b>P</b>Photo</span>
+      <span><b>O</b>Settings</span>
       <span><b>F</b>Car</span>
-      <span><b>V</b>Cam</span>
       <span><b>Esc</b>Pause</span>
     </div>
 
     <div id="dmgNums"></div>
-    <div id="crosshair"></div>
+    <div id="crosshair"><span id="hitMark">&times;</span></div>
     <div id="interactPrompt"></div>
     <div id="banner"></div>
     <div id="toasts"></div>
   </div>
 
-  <!-- Dialogue Bar -->
+  <!-- Dialogue + Branching Story Choice Bar -->
   <div id="dialogue">
     <div id="dlgWho"></div>
     <div id="dlgText"></div>
     <div id="dlgHint">Click / Space to continue</div>
   </div>
 
-  <!-- ========== PAUSE MENU ========== -->
-  <div id="modalPause" class="modal">
-    <div class="modalCard narrow">
-      <div class="modalHead"><h2>Paused</h2></div>
-      <button id="pResume" class="btn primary center">Resume</button>
-      <button id="pStore" class="btn center">&#9889; Spark Store (B)</button>
-      <button id="pMissions" class="btn center">Missions &amp; 10 Worlds (J)</button>
-      <button id="pMap" class="btn center">World Map (M)</button>
-      <button id="pChar" class="btn center">Clothes &amp; Character (K)</button>
-      <button id="pGarage" class="btn center">Garage &amp; Vehicles (G)</button>
-      <button id="pSaves" class="btn center">Save / Load</button>
-      <button id="pSettings" class="btn center">Settings</button>
-      <button id="pMenu" class="btn center danger">Main Menu</button>
+  <div id="modalChoice" class="modal">
+    <div class="modalCard narrow" style="width:min(540px,94vw)">
+      <div class="modalHead"><h2 id="choiceTitle">Story Decision</h2></div>
+      <p id="choiceDesc" style="font-size:14px;color:#dbe8f8;line-height:1.5"></p>
+      <div id="choiceBtns" style="display:flex;flex-direction:column;gap:10px"></div>
     </div>
   </div>
 
-  <!-- ========== SPARK STORE (Weapons, Upgrades, Outfits, Powers, Vehicle Mods) ========== -->
-  <div id="modalStore" class="modal">
-    <div class="modalCard wide">
-      <div class="modalHead">
-        <h2>&#9889; Spark Store &mdash; Balance: <span id="storeSpark" style="color:#ffe066">300</span></h2>
-        <button class="closeBtn" data-close="modalStore">Close (B)</button>
+  <!-- Shared Top Navigation Template (cloned dynamically or handled via data-nav!) -->
+  <div id="dashNav" style="display:none">
+    <div class="aaaNavBar">
+      <div class="navLogo">&#9889; SURVIVOR SPARK</div>
+      <div class="navTabs">
+        <button class="navTab" data-nav="modalChar">Character</button>
+        <button class="navTab" data-nav="modalInv">Inventory</button>
+        <button class="navTab" data-nav="modalStore">Store</button>
+        <button class="navTab" data-nav="modalSkills">Skills</button>
+        <button class="navTab" data-nav="modalMissions">Missions</button>
+        <button class="navTab" data-nav="modalMap">Map</button>
+        <button class="navTab" data-nav="modalBase">Base</button>
+        <button class="navTab" data-nav="modalGarage">Garage</button>
+        <button class="navTab" data-nav="modalAchieve">Achievements</button>
+        <button class="navTab" data-nav="modalSettings">Settings</button>
       </div>
-      <div class="tabRow">
-        <button class="tabBtn active" data-tab="weapons">Weapons &amp; Upgrades</button>
-        <button class="tabBtn" data-tab="outfits">Clothes / Outfits</button>
-        <button class="tabBtn" data-tab="powers">Level Powers</button>
-        <button class="tabBtn" data-tab="vehicles">Vehicle Mods</button>
+      <div class="navCurr">
+        <span>&#129689; <b id="navGold">1200</b></span>
+        <span style="color:#5ef2ff">&#9889; <b id="navSpark">500</b></span>
+        <button class="closeBtn" id="navCloseBtn">Close</button>
       </div>
-      <div id="storeContent" class="grid2"></div>
     </div>
   </div>
 
-  <!-- ========== MISSIONS & 10 PLAYABLE WORLDS ========== -->
-  <div id="modalMissions" class="modal">
-    <div class="modalCard wide">
-      <div class="modalHead">
-        <h2>Missions &amp; 10 Playable Worlds</h2>
-        <button class="closeBtn" data-close="modalMissions">Close (J)</button>
+  <!-- ========== 5. LIVE 360° CHARACTER CUSTOMIZER (Image 2 Layout!) ========== -->
+  <div id="modalChar" class="modal fullGlass">
+    <div class="dashSlot"></div>
+    <div class="charLayout">
+      <!-- Left category rail -->
+      <div class="charRail" id="charCatRail">
+        <button class="railBtn active" data-ccat="hero">Playable Hero</button>
+        <button class="railBtn" data-ccat="face">Face &amp; Beard</button>
+        <button class="railBtn" data-ccat="hair">Hair Style</button>
+        <button class="railBtn" data-ccat="outfit">Outfits</button>
+        <button class="railBtn" data-ccat="armor">Armor Finish</button>
+        <button class="railBtn" data-ccat="mask">Masks &amp; Helms</button>
+        <button class="railBtn" data-ccat="backpack">Backpacks</button>
+        <button class="railBtn" data-ccat="wings">Glider Wings</button>
+        <button class="railBtn" data-ccat="cape">Cape Emblem</button>
       </div>
+      <!-- Center transparent 360° LIVE 3D Turntable area! -->
+      <div class="charCenter" id="charSpinArea">
+        <div class="turntableHint">Drag to rotate 360&deg;</div>
+        <div class="angleBtns">
+          <button class="btn sm" data-ang="0">Front</button>
+          <button class="btn sm" data-ang="1.57">Side L</button>
+          <button class="btn sm" data-ang="3.14">Back</button>
+          <button class="btn sm" data-ang="-1.57">Side R</button>
+        </div>
+      </div>
+      <!-- Right options panel -->
+      <div class="charRight">
+        <h3 id="charCatTitle">Playable Hero</h3>
+        <div id="charCatBody" class="charOptBody"></div>
+        <div class="charFoot">
+          <button id="charResetBtn" class="btn sm">Reset</button>
+          <button id="charApplyBtn" class="btn gold sm">&#10004; Apply Changes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 6. AAA SPARK STORE (Image 3 Layout!) ========== -->
+  <div id="modalStore" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="storeLayout">
+      <div class="storeLeftRail" id="storeCatRail"></div>
+      <div class="storeShowcase">
+        <img src="./assets/store_hero.jpg" alt="Cyber Warrior Set" />
+        <div class="scInfo">
+          <div class="scBadge">LIMITED OFFER</div>
+          <h3>Cyber Warrior Set</h3>
+          <p>Carbon-blue armor + Cape + +25 HP &amp; +8% Speed</p>
+          <button id="btnBuyFeatured" class="btn gold full">&#9889; 599 <s style="opacity:.6;font-size:11px">999</s></button>
+        </div>
+      </div>
+      <div class="storeMidGrid" id="storeContent"></div>
+      <div class="storePreview" id="storePreview">
+        <div class="spTitle">Item Preview</div>
+        <div id="spCard"></div>
+      </div>
+    </div>
+    <div class="storeBottomBar">
+      <button id="btnDailyGift" class="dailyGiftBtn">&#127873; Daily Free Gift <span id="dailyGiftTimer">CLAIM NOW</span></button>
+      <div class="passBar">
+        <span>&#128081; <b>Elite Pass</b> (Lv.<span id="epLvl">1</span>)</span>
+        <div id="epClaimList" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 7. INVENTORY & PROFILE DASHBOARD ========== -->
+  <div id="modalInv" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="modalCard wide cleanDash">
+      <div class="profileHeaderCard">
+        <img src="./assets/hero_portrait.jpg" alt="Profile" />
+        <div>
+          <h2 id="profName">KAEL VANCE</h2>
+          <small id="profMeta">Level 1 &middot; Alignment: Neutral &middot; Worlds Visited: 1/10</small>
+        </div>
+        <div id="profStatsRow" class="statsChips"></div>
+      </div>
+      <h3>Owned Weapons, Gear &amp; Consumables</h3>
+      <div id="invGrid" class="grid2"></div>
+    </div>
+  </div>
+
+  <!-- ========== 8. SKILL TREE ========== -->
+  <div id="modalSkills" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="modalCard wide cleanDash">
+      <div class="modalHead"><h2>Skill Tree</h2><span class="badge medium" id="spAvailBadge">Skill Points: 1</span></div>
+      <div id="skillsGrid" class="skillCols"></div>
+    </div>
+  </div>
+
+  <!-- ========== 9. BASE BUILDING OUTPOST ========== -->
+  <div id="modalBase" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="modalCard wide cleanDash">
+      <div class="modalHead"><h2>Outpost Base Building</h2><small style="color:#8fc8ff">Upgrades visibly construct in 3D at Overlook Base!</small></div>
+      <div id="baseGrid" class="grid2"></div>
+    </div>
+  </div>
+
+  <!-- ========== 10. ACHIEVEMENTS & STATISTICS ========== -->
+  <div id="modalAchieve" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="modalCard wide cleanDash">
+      <h2>Statistics &amp; Achievements</h2>
+      <div id="statBox" class="statsChips"></div>
+      <div id="achGrid" class="grid2"></div>
+    </div>
+  </div>
+
+  <!-- ========== 11. MISSIONS (8 Types) & 10 DISTINCT BIOME WORLDS ========== -->
+  <div id="modalMissions" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="modalCard wide cleanDash">
       <div class="tabRow">
-        <button class="tabBtn active" id="tabMissions">10 GTA-Style Missions</button>
-        <button class="tabBtn" id="tabWorlds">Travel 10 Maps / Universes</button>
+        <button class="tabBtn active" id="tabMissions">Missions (8 Types)</button>
+        <button class="tabBtn" id="tabWorlds">10 Distinct Biome Worlds</button>
       </div>
       <div id="missionLogList" class="grid2"></div>
       <div id="worldsGrid" class="grid2" style="display:none"></div>
     </div>
   </div>
 
-  <!-- ========== INTERACTIVE FULL WORLD MAP ========== -->
-  <div id="modalMap" class="modal">
-    <div class="modalCard wide">
-      <div class="modalHead">
-        <h2 id="mapTitle">Vanguard Valley — World Map (Expanded)</h2>
-        <button class="closeBtn" data-close="modalMap">Close (M)</button>
-      </div>
+  <!-- ========== 12. INTERACTIVE WORLD MAP ========== -->
+  <div id="modalMap" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="modalCard wide cleanDash">
+      <div class="modalHead"><h2 id="mapTitle">Vanguard Valley — World Map</h2></div>
       <div id="fullMapWrap">
-        <canvas id="fullMap" width="900" height="540"></canvas>
+        <canvas id="fullMap" width="900" height="520"></canvas>
         <div class="mapControls">
           <button id="mapZoomOut" class="btn sm">&minus;</button>
           <button id="mapZoomIn" class="btn sm">+</button>
@@ -231,115 +371,106 @@
       </div>
       <div class="mapLegend">
         <span><i class="dot" style="background:#ffe04a"></i>Player / Mission</span>
-        <span><i class="dot" style="background:#38d8ff"></i>GPS Waypoint / Fuel</span>
-        <span><i class="dot" style="background:#6cf0a0"></i>Owned Vehicle</span>
+        <span><i class="dot" style="background:#ff3b52"></i>Enemy</span>
+        <span><i class="dot" style="background:#38d8ff"></i>GPS / Fuel</span>
+        <span><i class="dot" style="background:#6cf0a0"></i>Vehicle</span>
         <span><i class="dot" style="background:#ff9d3b"></i>Garage</span>
-        <span><i class="dot" style="background:#ff5568"></i>Medical Clinic</span>
-        <span style="margin-left:auto">Click map to set GPS route &middot; Drag to pan &middot; Scroll to zoom</span>
+        <span style="margin-left:auto">Click map for GPS route &middot; Drag to pan &middot; Scroll to zoom</span>
       </div>
     </div>
   </div>
 
-  <!-- ========== CHARACTER CUSTOMIZATION ========== -->
-  <div id="modalChar" class="modal">
-    <div class="modalCard">
-      <div class="modalHead">
-        <h2>Character &amp; Clothes Customizer</h2>
-        <button class="closeBtn" data-close="modalChar">Done (K)</button>
-      </div>
-      <div class="grid3" id="charPresetGrid"></div>
-      <div class="formRow"><label>Jacket Color</label><div class="swatchRow" id="jacketSwatches"></div></div>
-      <div class="formRow"><label>Armor Finish</label><div class="swatchRow" id="armorSwatches"></div></div>
-      <div class="formRow"><label>Hair Color</label><div class="swatchRow" id="hairSwatches"></div></div>
-      <div class="formRow"><label>Tactical Cape</label><input id="optCape" type="checkbox" checked /></div>
-    </div>
-  </div>
-
-  <!-- ========== MERIDIAN AUTO GARAGE ========== -->
-  <div id="modalGarage" class="modal">
-    <div class="modalCard">
-      <div class="modalHead">
-        <h2>Meridian Auto Garage</h2>
-        <button class="closeBtn" data-close="modalGarage">Done (G)</button>
-      </div>
+  <!-- ========== 13. GARAGE ========== -->
+  <div id="modalGarage" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="modalCard wide cleanDash">
+      <div class="modalHead"><h2>Meridian Auto Garage</h2></div>
       <div class="grid3" id="garageVehGrid"></div>
       <div class="formRow"><label>Body Paint</label><div class="swatchRow" id="vehPaintSwatches"></div></div>
       <div class="formRow"><label>Headlight Tint</label><div class="swatchRow" id="vehLightSwatches"></div></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button id="gRepair" class="btn sm primary">Repair &amp; Refuel (100%)</button>
-        <button id="gSummon" class="btn sm">Deliver Near Me</button>
+        <button id="gSummon" class="btn sm gold">Deliver Near Me</button>
       </div>
     </div>
   </div>
 
-  <!-- ========== SAVE / LOAD (3 SLOTS) ========== -->
+  <!-- ========== 14. PAUSE MENU ========== -->
+  <div id="modalPause" class="modal">
+    <div class="modalCard narrow">
+      <div class="modalHead"><h2>Paused</h2></div>
+      <button id="pResume" class="btn gold center">Resume</button>
+      <button id="pStore" class="btn center">&#9889; Store (B)</button>
+      <button id="pChar" class="btn center">Character (K)</button>
+      <button id="pMissions" class="btn center">Missions &amp; Worlds (J)</button>
+      <button id="pBase" class="btn center">Base Building (Y)</button>
+      <button id="pSkills" class="btn center">Skill Tree (U)</button>
+      <button id="pMap" class="btn center">World Map (M)</button>
+      <button id="pGarage" class="btn center">Garage (G)</button>
+      <button id="pPhoto" class="btn center">Photo Mode (P)</button>
+      <button id="pSaves" class="btn center">Save / Load</button>
+      <button id="pSettings" class="btn center">Settings (O)</button>
+      <button id="pMenu" class="btn center danger">Main Menu</button>
+    </div>
+  </div>
+
+  <!-- ========== 15. SAVE / LOAD (3 SLOTS) ========== -->
   <div id="modalSaves" class="modal">
     <div class="modalCard">
-      <div class="modalHead">
-        <h2>Save / Load Progression</h2>
-        <button class="closeBtn" data-close="modalSaves">Close</button>
-      </div>
+      <div class="modalHead"><h2>Save / Load Progression</h2><button class="closeBtn" data-close="modalSaves">Close</button></div>
       <div class="grid3" id="saveSlotGrid"></div>
     </div>
   </div>
 
-  <!-- ========== SETTINGS ========== -->
-  <div id="modalSettings" class="modal">
-    <div class="modalCard narrow" style="width:min(440px,94vw)">
-      <div class="modalHead">
-        <h2>Settings</h2>
-        <button class="closeBtn" data-close="modalSettings">Done</button>
-      </div>
+  <!-- ========== 16. SETTINGS DASHBOARD ========== -->
+  <div id="modalSettings" class="modal fullModal">
+    <div class="dashSlot"></div>
+    <div class="modalCard narrow cleanDash" style="width:min(480px,94vw)">
+      <div class="modalHead"><h2>Settings Dashboard</h2></div>
       <div class="formRow"><label>Graphics Quality</label>
-        <select id="sQuality">
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-          <option value="ultra">Ultra</option>
-        </select>
+        <select id="sQuality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select>
       </div>
       <div class="formRow"><label>Camera Mode (V)</label>
-        <select id="sCam">
-          <option value="tpp">Third-Person</option>
-          <option value="tppfar">Third-Person Wide</option>
-          <option value="fpp">First-Person</option>
-        </select>
+        <select id="sCam"><option value="tpp">Third-Person</option><option value="tppfar">Third-Person Wide</option><option value="fpp">First-Person</option></select>
       </div>
       <div class="formRow"><label>Time of Day (N)</label>
-        <select id="sTime">
-          <option value="auto">Dynamic Day/Night Cycle</option>
-          <option value="sunrise">Sunrise</option>
-          <option value="morning">Morning</option>
-          <option value="afternoon">Afternoon</option>
-          <option value="sunset">Golden Sunset</option>
-          <option value="night">Night</option>
-        </select>
+        <select id="sTime"><option value="auto">Dynamic Day/Night</option><option value="sunrise">Sunrise</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option><option value="sunset">Golden Sunset</option><option value="night">Night</option></select>
       </div>
       <div class="formRow"><label>Weather (T)</label>
-        <select id="sWeather">
-          <option value="auto">Dynamic Cycle</option>
-          <option value="sunny">Sunny / Clear</option>
-          <option value="cloudy">Cloudy</option>
-          <option value="fog">Valley Fog</option>
-          <option value="rain">Rain</option>
-          <option value="heavyrain">Heavy Rain</option>
-          <option value="storm">Thunderstorm</option>
-        </select>
+        <select id="sWeather"><option value="auto">Dynamic Cycle</option><option value="sunny">Sunny</option><option value="cloudy">Cloudy</option><option value="fog">Fog</option><option value="rain">Rain</option><option value="heavyrain">Heavy Rain</option><option value="storm">Thunderstorm</option></select>
       </div>
-      <div class="formRow"><label>Mouse Sensitivity</label><input id="sSens" type="range" min="0.4" max="2.5" step="0.1" /></div>
-      <div class="formRow"><label>Invert Y</label><input id="sInvert" type="checkbox" /></div>
-      <div class="formRow"><label>Audio Enabled</label><input id="sSound" type="checkbox" /></div>
+      <div class="formRow"><label>Aim Sensitivity</label><input id="sSens" type="range" min="0.3" max="2.5" step="0.1" /></div>
+      <div class="formRow"><label>Aim Assist (Flying Drones)</label><input id="sAutoAim" type="checkbox" checked /></div>
+      <div class="formRow"><label>Invert Y-Axis</label><input id="sInvert" type="checkbox" /></div>
+      <div class="formRow"><label>Audio Enabled</label><input id="sSound" type="checkbox" checked /></div>
       <div class="formRow"><label>Master Volume</label><input id="sVol" type="range" min="0" max="1" step="0.05" /></div>
-      <div class="formRow"><label>Show FPS / Draw Calls</label><input id="sFps" type="checkbox" /></div>
+      <div class="formRow"><label>Show FPS Counter</label><input id="sFps" type="checkbox" /></div>
     </div>
   </div>
 
-  <!-- ========== RESPAWN OVERLAY ========== -->
+  <!-- ========== 17. IN-GAME PHOTO MODE ========== -->
+  <div id="photoModeBar">
+    <div class="pmTitle">&#128247; Photo Mode (Drag to orbit)</div>
+    <select id="pmFilter">
+      <option value="none">No Filter</option>
+      <option value="contrast(1.25) saturate(1.35)">Vibrant</option>
+      <option value="grayscale(1) contrast(1.35)">Noir B&amp;W</option>
+      <option value="sepia(0.5) contrast(1.15) saturate(1.3)">Golden Hour</option>
+      <option value="hue-rotate(190deg) saturate(1.4) contrast(1.15)">Cyber</option>
+      <option value="contrast(1.4) brightness(0.92)">Dramatic</option>
+    </select>
+    <label>FOV <input id="pmFov" type="range" min="28" max="90" value="55" /></label>
+    <label>Blur Edge <input id="pmDof" type="range" min="0" max="10" value="0" /></label>
+    <button id="pmSnap" class="btn gold sm">&#128248; Capture PNG</button>
+    <button id="pmExit" class="btn sm">Exit (P)</button>
+  </div>
+
+  <!-- ========== 18. DEFEAT / RESPAWN ========== -->
   <div id="modalDead" class="modal">
     <div class="modalCard narrow" style="text-align:center">
-      <h2 style="color:#f0484e;letter-spacing:0.24em">YOU DIED</h2>
-      <p style="font-size:13px;color:#b8c6d6">Your Spark &amp; gear are safe. Redeploying at Overlook Ridge.</p>
-      <button id="btnRespawn" class="btn primary center">Respawn</button>
+      <h2>Operative Down</h2>
+      <p style="font-size:13px;color:var(--muted)">Respawn at Overlook Base with full vitals.</p>
+      <button id="btnRespawn" class="btn gold center">Respawn</button>
     </div>
   </div>
 

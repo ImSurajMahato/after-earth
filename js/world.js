@@ -3,10 +3,11 @@
 import * as THREE from '../lib/three.module.js';
 import { mulberry32, clamp, lerp, smoothstep, distToSegmentSq } from './util.js';
 import {
-  WATER_Y, CITY_Y, CITADEL_Y, CITADEL_CENTER,
+  WATER_Y, CITY_Y, CITADEL_Y, CITADEL_CENTER, BASE_ORIGIN,
   ROAD_NODES, ROAD_EDGES, INTERSECTIONS, WATERFALLS, CITY_BUILDINGS,
-  naturalTerrainHeight, isRoadSurface, riverDist, getRoadY,
+  naturalTerrainHeight, isRoadSurface, riverDist, getRoadY, setActiveWorldBiome,
 } from './worldData.js';
+import { makeCreature } from './characters.js';
 
 export const WEATHER_MODES = ['sunny', 'cloudy', 'fog', 'rain', 'heavyrain', 'storm'];
 
@@ -108,15 +109,15 @@ export function buildWorld(scene, texBank, renderer) {
       }
     `,
   });
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(1100, 24, 16), skyMat));
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(1980, 24, 16), skyMat));
 
   /* Twinkling night stars */
   const starGeo = new THREE.BufferGeometry();
-  const starN = 1200, starPos = new Float32Array(starN * 3);
+  const starN = 1400, starPos = new Float32Array(starN * 3);
   for (let i = 0; i < starN; i++) {
     const th = rng() * Math.PI * 2;
     const ph = Math.acos(rng() * 0.88 + 0.08);
-    const r = 980;
+    const r = 1760;
     starPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
     starPos[i * 3 + 1] = r * Math.cos(ph);
     starPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
@@ -199,15 +200,36 @@ export function buildWorld(scene, texBank, renderer) {
       if (y < WATER_Y + 3.8) cTmp.lerp(cSand, 1.0 - smoothstep(WATER_Y - 0.5, WATER_Y + 3.8, y));
       cTmp.lerp(cRock, smoothstep(0.14, 0.34, slope));
       const snowAlt = smoothstep(42, 66, y) * (1.0 - smoothstep(0.50, 0.82, slope));
-      cTmp.lerp(cSnow, snowAlt * 0.98);
+      cTmp.lerp(cSnow, world.activeTheme?.id === 'frostpeak' ? Math.max(0.55, snowAlt * 0.98) : snowAlt * 0.98);
       if (y < WATER_Y) cTmp.multiplyScalar(0.55);
       if (Math.abs(x) < 92 && z > -100 && z < 44) cTmp.lerp(cRock, 0.35);
       cols[i * 3] = cTmp.r; cols[i * 3 + 1] = cTmp.g; cols[i * 3 + 2] = cTmp.b;
     }
     terrainGeoRef.attributes.color.needsUpdate = true;
   }
+  function rebuildTerrainGeometry(pal) {
+    if (!terrainGeoRef) return;
+    const pos = terrainGeoRef.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      pos.setY(i, naturalTerrainHeight(pos.getX(i), pos.getZ(i)));
+    }
+    pos.needsUpdate = true;
+    terrainGeoRef.computeVertexNormals();
+    terrainGeoRef.computeBoundingSphere();
+    paintTerrainColors(pal);
+  }
+  const terrainGrassMaps = {
+    map: texBank.cloneTiled(texBank.grass.map, 96, 96),
+    nrm: texBank.cloneTiled(texBank.grass.normalMap, 96, 96),
+    rgh: texBank.cloneTiled(texBank.grass.roughnessMap, 96, 96),
+  };
+  const terrainNeutralMaps = {
+    map: texBank.cloneTiled(texBank.concrete.map, 96, 96),
+    nrm: texBank.cloneTiled(texBank.rock.normalMap, 96, 96),
+    rgh: texBank.cloneTiled(texBank.rock.roughnessMap, 96, 96),
+  };
   {
-    const size = 2000, seg = 148;
+    const size = 3200, seg = 160;
     const g = new THREE.PlaneGeometry(size, size, seg, seg);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position;
@@ -222,10 +244,10 @@ export function buildWorld(scene, texBank, renderer) {
 
     const terrainMat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      map: texBank.cloneTiled(texBank.grass.map, 72, 72),
-      normalMap: texBank.cloneTiled(texBank.grass.normalMap, 72, 72),
+      map: terrainGrassMaps.map,
+      normalMap: terrainGrassMaps.nrm,
       normalScale: new THREE.Vector2(0.45, 0.45),
-      roughnessMap: texBank.cloneTiled(texBank.grass.roughnessMap, 72, 72),
+      roughnessMap: terrainGrassMaps.rgh,
       roughness: 0.98,
       metalness: 0.0,
     });
@@ -234,6 +256,7 @@ export function buildWorld(scene, texBank, renderer) {
     terrain.castShadow = false;
     scene.add(terrain);
     world.terrain = terrain;
+    world.terrainMat = terrainMat;
   }
 
   /* ---------------- 4. Turquoise Animated River Water Shader ---------------- */
@@ -297,7 +320,7 @@ export function buildWorld(scene, texBank, renderer) {
       }
     `,
   });
-  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(1960, 1960, 1, 1), waterMat);
+  const waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(3160, 3160, 1, 1), waterMat);
   waterMesh.rotation.x = -Math.PI / 2;
   waterMesh.position.y = WATER_Y;
   scene.add(waterMesh);
@@ -443,6 +466,7 @@ export function buildWorld(scene, texBank, renderer) {
     // Scattered cliff & canyon boulders via InstancedMesh — ALL WITH SOLID COLLIDERS!
     const bCount = 260;
     const bInst = new THREE.InstancedMesh(rockGeo, rockMat, bCount);
+    const boulderRecords = [];
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
     let bi = 0;
     for (let i = 0; i < bCount * 4 && bi < bCount; i++) {
@@ -457,17 +481,21 @@ export function buildWorld(scene, texBank, renderer) {
       const sx = s * (0.85 + rng() * 0.45);
       const sy = s * (0.55 + rng() * 0.45);
       const sz = s * (0.85 + rng() * 0.45);
+      const rx = rng() * 0.5, ry = rng() * 6.28, rz = rng() * 0.5;
       v.set(x, y + sy * 0.22, z);
-      q.setFromEuler(new THREE.Euler(rng() * 0.5, rng() * 6.28, rng() * 0.5));
+      q.setFromEuler(new THREE.Euler(rx, ry, rz));
       sc.set(sx, sy, sz);
       m4.compose(v, q, sc);
       bInst.setMatrixAt(bi++, m4);
-      colliders.push({ x, z, r: Math.max(sx, sz) * 0.72 });
+      const col = { x, z, r: Math.max(sx, sz) * 0.72, baseR: Math.max(sx, sz) * 0.72 };
+      colliders.push(col);
+      boulderRecords.push({ x, z, sx, sy, sz, rx, ry, rz, col });
     }
     bInst.count = bi;
     bInst.instanceMatrix.needsUpdate = true;
     bInst.castShadow = false; bInst.receiveShadow = true;
     scene.add(bInst);
+    world.boulderData = { inst: bInst, records: boulderRecords };
   }
 
   /* ---------------- 7. Roads, Sidewalks, Arch Bridges & Traffic Signals ---------------- */
@@ -1046,6 +1074,7 @@ export function buildWorld(scene, texBank, renderer) {
   const canopyGeo = buildPineCanopyGeometry();
   const trunkInst = new THREE.InstancedMesh(trunkGeo, barkMat, MAX_TREES);
   const canopyInst = new THREE.InstancedMesh(canopyGeo, pineMat, MAX_TREES);
+  const treeRecords = [];
   {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
     let ti = 0;
@@ -1056,12 +1085,14 @@ export function buildWorld(scene, texBank, renderer) {
       [-34, 178, 1.4], [38, 174, 1.25], [-46, 166, 1.35], [-186, -42, 1.3], [-212, -32, 1.4],
     ];
     for (const [x, z, s] of heroPines) {
+      const sy = s * (0.95 + rng() * 0.25), ry = rng() * 6.28;
       v.set(x, naturalTerrainHeight(x, z) - 0.3, z);
-      q.setFromEuler(new THREE.Euler(0, rng() * 6.28, 0));
-      sc.set(s, s * (0.95 + rng() * 0.25), s);
+      q.setFromEuler(new THREE.Euler(0, ry, 0));
+      sc.set(s, sy, s);
       m4.compose(v, q, sc);
       trunkInst.setMatrixAt(ti, m4);
       canopyInst.setMatrixAt(ti, m4);
+      treeRecords.push({ x, z, s, sy, rx: 0, ry, rz: 0 });
       ti++;
     }
 
@@ -1076,12 +1107,15 @@ export function buildWorld(scene, texBank, renderer) {
       const y = naturalTerrainHeight(x, z);
       if (y < WATER_Y + 2.2 || y > 58) continue;
       const s = 0.78 + rng() * 1.15;
+      const sy = s * (0.85 + rng() * 0.45);
+      const rx = (rng() - 0.5) * 0.06, ry = rng() * 6.28, rz = (rng() - 0.5) * 0.06;
       v.set(x, y - 0.35, z);
-      q.setFromEuler(new THREE.Euler((rng() - 0.5) * 0.06, rng() * 6.28, (rng() - 0.5) * 0.06));
-      sc.set(s, s * (0.85 + rng() * 0.45), s);
+      q.setFromEuler(new THREE.Euler(rx, ry, rz));
+      sc.set(s, sy, s);
       m4.compose(v, q, sc);
       trunkInst.setMatrixAt(ti, m4);
       canopyInst.setMatrixAt(ti, m4);
+      treeRecords.push({ x, z, s, sy, rx, ry, rz });
       ti++;
     }
     trunkInst.count = canopyInst.count = ti;
@@ -1090,6 +1124,7 @@ export function buildWorld(scene, texBank, renderer) {
     scene.add(trunkInst, canopyInst);
     world.treeInstances = [trunkInst, canopyInst];
     world.maxTrees = ti;
+    world.treeRecords = treeRecords;
   }
 
   // Iconic Foreground Crimson Exotic Plants on Overlook Ridge (Screenshot 1!)
@@ -1361,12 +1396,272 @@ export function buildWorld(scene, texBank, renderer) {
     return flashAmt;
   };
 
-  /* Live World / Universe Theme Switcher (supports all 10 worlds!) */
+  /* ---------------- 14. Flying Dropships, Abandoned Camp, Biome Landmarks, Creatures & 3D Player Base ---------------- */
+  // Overhead sleek sci-fi dropships (matching battleground concept!)
+  const dropships = [];
+  {
+    const shipMat = new THREE.MeshStandardMaterial({ color: 0x2c3648, roughness: 0.34, metalness: 0.85, normalMap: texBank.brushedMetalNrm });
+    const glowEng = new THREE.MeshBasicMaterial({ color: 0x38b8ff });
+    for (let i = 0; i < 3; i++) {
+      const sg = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(10, 3.2, 24), shipMat); sg.add(hull);
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(22, 0.8, 7), shipMat); wing.position.set(0, -0.4, -2); sg.add(wing);
+      for (const sx of [-4.2, 4.2]) {
+        const eng = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.4, 3.6, 8), shipMat);
+        eng.rotation.x = Math.PI / 2; eng.position.set(sx, 0, -11.5); sg.add(eng);
+        const jet = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBank.glowTex('rgba(56,190,255,1)', 64), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        jet.scale.set(6, 6, 1); jet.position.set(sx, 0, -14.2); sg.add(jet);
+      }
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 4), glowEng); bridge.position.set(0, 1.6, 7.5); sg.add(bridge);
+      const sc = i === 0 ? 1.55 : 0.95; sg.scale.setScalar(sc);
+      scene.add(sg);
+      dropships.push({ grp: sg, rad: 180 + i * 110, alt: 95 + i * 28, ang: i * 2.1, spd: 0.08 + i * 0.03 });
+    }
+  }
+
+  // Abandoned Camp & Hidden Cave Arch (Living Forest feature at West Park)
+  {
+    const cg = new THREE.Group();
+    const cy = naturalTerrainHeight(-202, -6);
+    const tent = new THREE.Mesh(new THREE.ConeGeometry(3.2, 2.8, 4), new THREE.MeshStandardMaterial({ color: 0x5c5340, roughness: 0.9 }));
+    tent.position.set(0, 1.4, 0); tent.rotation.y = 0.4; cg.add(tent);
+    const fireGlow = new THREE.PointLight(0xff8c2c, 2.4, 18); fireGlow.position.set(4.5, 1.2, 2.5); cg.add(fireGlow);
+    const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: 0xffaa33 }));
+    flame.position.set(4.5, 0.45, 2.5); cg.add(flame);
+    const caveArch = new THREE.Mesh(new THREE.TorusGeometry(6.5, 2.4, 8, 16, Math.PI), rockMat);
+    caveArch.position.set(-14, 0, -12); caveArch.rotation.y = 0.7; cg.add(caveArch);
+    const portal = new THREE.Mesh(new THREE.CircleGeometry(4.8, 16), new THREE.MeshBasicMaterial({ color: 0x0a1c28, side: THREE.DoubleSide }));
+    portal.position.set(-14, 3.0, -12); portal.rotation.y = 0.7; cg.add(portal);
+    cg.position.set(-202, cy, -6); scene.add(cg);
+  }
+
+  // Dynamic Biome Landmark Group (unique skyline silhouettes per world!)
+  const biomeLandmarkGroup = new THREE.Group();
+  scene.add(biomeLandmarkGroup);
+  function rebuildBiomeLandmarks(wCfg) {
+    while (biomeLandmarkGroup.children.length) biomeLandmarkGroup.remove(biomeLandmarkGroup.children[0]);
+    const lm = wCfg.landmark;
+    if (lm === 'mesa_arch') {
+      const m = new THREE.MeshStandardMaterial({ color: 0x9c4e32, roughness: 0.95 });
+      for (const [ax, az, sc, ry] of [[-190, -110, 1.3, 0.5], [180, -140, 1.6, -0.4], [-260, 160, 1.1, 1.2]]) {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(32, 7.5, 8, 22, Math.PI), m);
+        arch.position.set(ax, naturalTerrainHeight(ax, az) - 4, az); arch.rotation.y = ry; arch.scale.setScalar(sc);
+        biomeLandmarkGroup.add(arch);
+      }
+    } else if (lm === 'ice_spire') {
+      const m = new THREE.MeshStandardMaterial({ color: 0x9ee0ff, emissive: 0x1a78aa, emissiveIntensity: 0.35, roughness: 0.12, metalness: 0.3 });
+      for (const [ix, iz, h] of [[-210, -240, 125], [220, -220, 110], [-280, 140, 95]]) {
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(18, h, 6), m);
+        sp.position.set(ix, naturalTerrainHeight(ix, iz) + h * 0.42, iz); biomeLandmarkGroup.add(sp);
+      }
+    } else if (lm === 'lighthouse') {
+      const lmG = new THREE.Group();
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 6.2, 42, 12), new THREE.MeshStandardMaterial({ color: 0xd8dce2, roughness: 0.6 }));
+      t.position.y = 21; lmG.add(t);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffe490 }));
+      bulb.position.y = 43.5; lmG.add(bulb);
+      const hlo = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBank.glowTex('rgba(255,220,120,1)', 64), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      hlo.scale.set(28, 28, 1); hlo.position.y = 43.5; lmG.add(hlo);
+      lmG.position.set(205, Math.max(WATER_Y, naturalTerrainHeight(205, 45)), 45); biomeLandmarkGroup.add(lmG);
+    } else if (lm === 'ruin_arch') {
+      const m = new THREE.MeshStandardMaterial({ color: 0x52644e, roughness: 0.92 });
+      for (const [rx, rz] of [[-140, 120], [160, -160], [-220, -80]]) {
+        const y = naturalTerrainHeight(rx, rz);
+        const colL = new THREE.Mesh(new THREE.BoxGeometry(8, 38, 8), m); colL.position.set(rx - 14, y + 19, rz);
+        const colR = colL.clone(); colR.position.x = rx + 14;
+        const lint = new THREE.Mesh(new THREE.BoxGeometry(40, 8, 10), m); lint.position.set(rx, y + 40, rz);
+        biomeLandmarkGroup.add(colL, colR, lint);
+      }
+    } else if (lm === 'volcano') {
+      const glow = new THREE.Mesh(new THREE.CircleGeometry(72, 24), new THREE.MeshBasicMaterial({ color: 0xff5a18 }));
+      glow.rotation.x = -Math.PI / 2; glow.position.set(0, WATER_Y + 0.6, -490);
+      const cone = new THREE.Mesh(new THREE.CylinderGeometry(75, 195, 195, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0x261d1c, roughness: 0.96, side: THREE.DoubleSide }));
+      cone.position.set(0, 90, -490);
+      biomeLandmarkGroup.add(cone, glow);
+    } else if (lm === 'mars_dome') {
+      const dm = new THREE.MeshStandardMaterial({ color: 0xd8f0ff, transparent: true, opacity: 0.36, roughness: 0.1, metalness: 0.4 });
+      for (const [dx, dz, r] of [[-190, -120, 28], [210, -160, 34], [-220, 160, 24]]) {
+        const d = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), dm);
+        d.position.set(dx, naturalTerrainHeight(dx, dz) - 1, dz); biomeLandmarkGroup.add(d);
+      }
+    } else if (lm === 'cyber_spires') {
+      const hm = new THREE.MeshBasicMaterial({ color: 0xf04dff, transparent: true, opacity: 0.55 });
+      for (const [cx, cz, h] of [[-180, -180, 140], [180, -180, 160], [-190, 140, 120], [190, 140, 130]]) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(10, h, 10), hm);
+        p.position.set(cx, h * 0.5, cz); biomeLandmarkGroup.add(p);
+      }
+    } else if (lm === 'lunar_dish') {
+      const dm = new THREE.MeshStandardMaterial({ color: 0xc2cad6, roughness: 0.35, metalness: 0.78 });
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(28, 6, 12, 20, 1, true), dm);
+      dish.position.set(220, naturalTerrainHeight(220, -190) + 28, -190); dish.rotation.x = 0.65;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(6, 10, 26, 12), dm);
+      base.position.set(220, naturalTerrainHeight(220, -190) + 12, -190);
+      biomeLandmarkGroup.add(dish, base);
+    } else if (lm === 'void_crystals') {
+      const cm = new THREE.MeshStandardMaterial({ color: 0x38ffd8, emissive: 0x20d8c8, emissiveIntensity: 0.75, roughness: 0.12 });
+      for (const [vx, vz, h] of [[-170, -120, 88], [175, -140, 96], [-210, 150, 74], [220, 130, 82]]) {
+        const cr = new THREE.Mesh(new THREE.OctahedronGeometry(14, 0), cm);
+        cr.scale.set(1, h / 28, 1); cr.position.set(vx, naturalTerrainHeight(vx, vz) + h * 0.45, vz);
+        biomeLandmarkGroup.add(cr);
+      }
+    }
+  }
+
+  // Visible 3D Player Base Outpost (upgrades physically appear at Overlook Base!)
+  const baseGroup = new THREE.Group();
+  const baseY = naturalTerrainHeight(BASE_ORIGIN.x, BASE_ORIGIN.z);
+  baseGroup.position.set(BASE_ORIGIN.x, baseY, BASE_ORIGIN.z);
+  const baseParts = {};
+  {
+    const bm = new THREE.MeshStandardMaterial({ color: 0x2b3648, roughness: 0.35, metalness: 0.8 });
+    const ac = new THREE.MeshBasicMaterial({ color: 0x2ec8ff });
+    // Core HQ
+    const core = new THREE.Group();
+    const cB = new THREE.Mesh(new THREE.BoxGeometry(6, 5, 6), bm); cB.position.y = 2.5;
+    const cA = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 8, 8), ac); cA.position.y = 8;
+    core.add(cB, cA); baseGroup.add(core); baseParts.core = core;
+    // Armory
+    const arm = new THREE.Group();
+    const aB = new THREE.Mesh(new THREE.BoxGeometry(5, 3.2, 4), bm); aB.position.set(9, 1.6, 0);
+    arm.add(aB); baseGroup.add(arm); baseParts.armory = arm;
+    // Med Bay Dome
+    const med = new THREE.Group();
+    const mD = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), new THREE.MeshStandardMaterial({ color: 0x52ffb8, transparent: true, opacity: 0.45 }));
+    mD.position.set(-8, 0, 0); med.add(mD); baseGroup.add(med); baseParts.medbay = med;
+    // Defense Turret
+    const tur = new THREE.Group();
+    const tP = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.2, 3.5, 8), bm); tP.position.set(0, 1.75, -8);
+    const tH = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.0, 2.2), ac); tH.position.set(0, 3.8, -8);
+    tur.add(tP, tH); baseGroup.add(tur); baseParts.turret = tur;
+    // Garage Pad
+    const gar = new THREE.Group();
+    const gP = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.8, 0.35, 24), bm); gP.position.set(14, 0.18, -8);
+    const gR = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.2, 6, 28), ac); gR.rotation.x = Math.PI / 2; gR.position.set(14, 0.36, -8);
+    gar.add(gP, gR); baseGroup.add(gar); baseParts.garage = gar;
+    // Solar Array
+    const sol = new THREE.Group();
+    for (let k = 0; k < 3; k++) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.15, 4.2), new THREE.MeshStandardMaterial({ color: 0x164488, emissive: 0x0e3878, emissiveIntensity: 0.45 }));
+      sp.position.set(-9 + k * 3.2, 1.4, 8); sp.rotation.x = 0.4; sol.add(sp);
+    }
+    baseGroup.add(sol); baseParts.solar = sol;
+  }
+  scene.add(baseGroup);
+  world.updateBaseMeshes = (levels = {}) => {
+    Object.entries(baseParts).forEach(([k, grp]) => {
+      const lv = levels[k] || 0;
+      grp.visible = lv > 0;
+      if (lv > 0) grp.scale.setScalar(0.88 + lv * 0.14);
+    });
+  };
+  world.updateBaseMeshes({});
+
+  // Ambient Creature Ecosystem per Biome Habitat
+  const creatureGroup = new THREE.Group();
+  scene.add(creatureGroup);
+  const creatures = [];
+  function rebuildCreatures(species = 'stag') {
+    while (creatureGroup.children.length) creatureGroup.remove(creatureGroup.children[0]);
+    creatures.length = 0;
+    for (let i = 0; i < 8; i++) {
+      const c = makeCreature(texBank, species);
+      const ang = (i / 8) * Math.PI * 2;
+      const rad = 115 + (i % 3) * 45;
+      const cx = Math.cos(ang) * rad, cz = Math.sin(ang) * rad;
+      c.group.position.set(cx, naturalTerrainHeight(cx, cz) + (c.fly ? 12 : 0), cz);
+      creatureGroup.add(c.group);
+      creatures.push({ ...c, cx, cz, ang, phase: i * 0.9, spd: 2.2 + (i % 3) * 0.6 });
+    }
+  }
+  rebuildCreatures('stag');
+
+  // Hook dropships & creature movement smoothly onto applyEnvironment!
+  const _origApplyEnv = world.applyEnvironment;
+  world.applyEnvironment = (dt, t, playerPos, timeNorm, weatherMode, onThunder) => {
+    for (const ds of dropships) {
+      ds.ang += ds.spd * dt;
+      ds.grp.position.set(Math.cos(ds.ang) * ds.rad, ds.alt + Math.sin(t * 0.5 + ds.ang) * 5, Math.sin(ds.ang) * ds.rad - 60);
+      ds.grp.rotation.y = -ds.ang;
+    }
+    for (const cr of creatures) {
+      cr.ang += dt * 0.25;
+      cr.phase += dt * 5.0;
+      const px = cr.cx + Math.cos(cr.ang) * 14, pz = cr.cz + Math.sin(cr.ang) * 14;
+      const gy = naturalTerrainHeight(px, pz);
+      cr.group.position.set(px, cr.fly ? Math.max(WATER_Y + 8, gy + 11 + Math.sin(cr.phase * 0.4) * 2) : Math.max(WATER_Y + 0.1, gy), pz);
+      cr.group.rotation.y = -cr.ang;
+      if (cr.legs) cr.legs.forEach((lg, li) => { lg.rotation.x = Math.sin(cr.phase + (li % 2 ? Math.PI : 0)) * 0.45; });
+    }
+    return _origApplyEnv(dt, t, playerPos, timeNorm, weatherMode, onThunder);
+  };
+
+  /* Live World / Universe Biome Rebuilder (10 GENUINELY DIFFERENT MAPS!) */
   world.activeTheme = null;
   world.applyWorldTheme = (wCfg) => {
     if (!wCfg) return;
     world.activeTheme = wCfg;
-    paintTerrainColors(wCfg.terrain);
+    setActiveWorldBiome(wCfg);
+    if (world.terrainMat) {
+      const grassBiome = wCfg.id === 'vanguard' || wCfg.id === 'verdant' || wCfg.id === 'monsoon';
+      const set = grassBiome ? terrainGrassMaps : terrainNeutralMaps;
+      if (world.terrainMat.map !== set.map) {
+        world.terrainMat.map = set.map;
+        world.terrainMat.normalMap = set.nrm;
+        world.terrainMat.roughnessMap = set.rgh;
+        world.terrainMat.needsUpdate = true;
+      }
+    }
+    rebuildTerrainGeometry(wCfg.terrain);
+    rebuildBiomeLandmarks(wCfg);
+    rebuildCreatures(wCfg.creature || 'stag');
+    {
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
+      if (world.treeRecords) {
+        for (let i = 0; i < world.treeRecords.length; i++) {
+          const tr = world.treeRecords[i];
+          const yC = naturalTerrainHeight(tr.x, tr.z);
+          const yMin = Math.min(
+            yC,
+            naturalTerrainHeight(tr.x - 3, tr.z),
+            naturalTerrainHeight(tr.x + 3, tr.z),
+            naturalTerrainHeight(tr.x, tr.z - 3),
+            naturalTerrainHeight(tr.x, tr.z + 3),
+          );
+          const slopeDrop = yC - yMin;
+          const inSight = tr.x > -24 && tr.x < 24 && tr.z > 150 && tr.z < 210;
+          if (yMin < WATER_Y + 1.4 || yC > 135 || slopeDrop > 6.5 || inSight) {
+            m4.compose(v.set(tr.x, -80, tr.z), q.identity(), sc.set(0.001, 0.001, 0.001));
+          } else {
+            v.set(tr.x, yMin - 0.85, tr.z);
+            q.setFromEuler(new THREE.Euler(tr.rx, tr.ry, tr.rz));
+            sc.set(tr.s, tr.sy, tr.s);
+            m4.compose(v, q, sc);
+          }
+          trunkInst.setMatrixAt(i, m4);
+          canopyInst.setMatrixAt(i, m4);
+        }
+        trunkInst.instanceMatrix.needsUpdate = canopyInst.instanceMatrix.needsUpdate = true;
+      }
+      if (world.boulderData) {
+        const { inst, records } = world.boulderData;
+        for (let i = 0; i < records.length; i++) {
+          const br = records[i];
+          const y = naturalTerrainHeight(br.x, br.z);
+          if (y < WATER_Y - 0.8) {
+            m4.compose(v.set(br.x, -80, br.z), q.identity(), sc.set(0.001, 0.001, 0.001));
+            br.col.r = 0;
+          } else {
+            v.set(br.x, y + br.sy * 0.22, br.z);
+            q.setFromEuler(new THREE.Euler(br.rx, br.ry, br.rz));
+            sc.set(br.sx, br.sy, br.sz);
+            m4.compose(v, q, sc);
+            br.col.r = br.col.baseR;
+          }
+          inst.setMatrixAt(i, m4);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+      }
+    }
     waterMat.uniforms.uDeepCol.value.setRGB(...wCfg.water.deep);
     waterMat.uniforms.uShalCol.value.setRGB(...wCfg.water.shallow);
     waterMat.uniforms.uEmissive.value = wCfg.water.emissive || 0;
@@ -1375,7 +1670,7 @@ export function buildWorld(scene, texBank, renderer) {
     if (world.treeInstances) {
       world.treeInstances.forEach((im) => { im.visible = wCfg.treesVisible !== false; });
     }
-    const wfHide = wCfg.id === 'canyon' || wCfg.id === 'helios' || wCfg.id === 'astraia';
+    const wfHide = wCfg.id === 'canyon' || wCfg.id === 'helios' || wCfg.id === 'astraia' || wCfg.id === 'monsoon';
     for (const w of wfMeshes) {
       w.mesh.visible = !wfHide;
       if (wCfg.lava) { w.mat.color.setRGB(1.0, 0.36, 0.04); w.mat.emissive.setRGB(1.0, 0.28, 0.02); w.mat.emissiveIntensity = 1.45; w.mat.opacity = 0.96; }
@@ -1384,6 +1679,7 @@ export function buildWorld(scene, texBank, renderer) {
       else { w.mat.color.setRGB(1, 1, 1); w.mat.emissive.setHex(0x5ea8bd); w.mat.emissiveIntensity = 0.28; w.mat.opacity = 0.82; }
     }
     for (const sp of wfMistObjs) sp.visible = !wfHide;
+    baseGroup.position.y = naturalTerrainHeight(BASE_ORIGIN.x, BASE_ORIGIN.z);
   };
 
   /* Graphics quality scaling hook (Low / Medium / High / Ultra) */

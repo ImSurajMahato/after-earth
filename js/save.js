@@ -17,9 +17,10 @@ export function loadSettings() {
       showFps: false,
       weatherMode: 'auto',
       timeMode: 'auto',
+      autoAim: true,
     }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
   } catch (e) {
-    return { sens: 1, invertY: false, sound: true, vol: 0.55, quality: 'high', cam: 'tpp', showFps: false, weatherMode: 'auto', timeMode: 'auto' };
+    return { sens: 1, invertY: false, sound: true, vol: 0.55, quality: 'high', cam: 'tpp', showFps: false, weatherMode: 'auto', timeMode: 'auto', autoAim: true };
   }
 }
 

@@ -4,50 +4,43 @@
 
 ```
 after-earth/
-├── index.html            # Minimal AAA UI shell (Menu, HUD, Spark Pill, Boss Bar, Quick Bar, Store, Missions/Worlds, Map, Character, Garage, Saves, Settings)
-├── styles.css            # Cinematic dark-slate UI styling, difficulty badges, floating damage popups, tab controls
-├── game.js               # Core engine loop, player physics, dodge roll, spring-arm camera collision, combat/crits/muzzle flash, Spark economy, store/world/mission wiring
+├── index.html            # Loading -> Login -> Clean Main Menu -> Battleground HUD + Shared AAA Dashboard shell
+├── styles.css            # Cinematic dark-slate UI, transparent-center 360° customizer, 4-col Store, Photo Mode bar
+├── game.js               # Core engine loop, charStage turntable, spherical 360° aim, full-auto fire, grenades, Base/Skills/Achievements, Photo Mode, QA hooks
 ├── server.js             # Static HTTP server + optional accounts/leaderboard API (Node.js)
-├── assets/               # Megascan-style PBR textures (albedo/normal/roughness/emissive), foliage alpha cards, moon PBR, hero portrait & menu key art
+├── assets/               # PBR textures, foliage cards, moon PBR, loading_bg.jpg, customizer_bg.jpg, store_hero.jpg, hero_portrait.jpg, menu_keyart.jpg
 ├── js/
-│   ├── worldData.js      # Single source of truth: expanded 960m world bounds, outer highway loop, river bridges, waterfalls, POIs, city buildings
-│   ├── worlds.js         # 10 playable world themes (sky, fog, terrain vertex palettes, water/lava shader colors, gravity, weather, moon scale)
-│   ├── store.js          # Spark currency catalog: 4 upgradeable weapons (Lv.1-5), 6 outfits, 6 level-gated powers, 2 vehicle mods
+│   ├── worldData.js      # Single source of truth: 3200×3200m bounds (WORLD_LIMIT=1480), 10 biome heightmap generators, BASE_ORIGIN, highway loop, bridges, POIs
+│   ├── worlds.js         # 10 worlds with biomeType, seed, terrain palette, water/lava shader colors, landmark ID, wildlife species, gravity & weather
+│   ├── store.js          # Dual-currency catalog: AK-47M/Plasma/Energy Blade, Outfits, Armor, Masks/Helmets, Backpacks/Wings, Consumables, Skill Tree, Base Modules, Achievements, Elite Pass
 │   ├── util.js           # Deterministic PRNG, math, noise/FBM, angle helpers, A* GPS road pathfinder
-│   ├── textures.js       # Anisotropic PBR texture bank, procedural normal/signage/face generators, dynamic PMREM Sky IBL
-│   ├── world.js          # Sky/FBM clouds, 3D Moon, 2000×2000m terrain, water/lava shader, themed waterfalls, rock/boulder colliders, arch bridges, traffic lights, city buildings, Research Citadel, pine/crimson flora, rain/lightning
-│   ├── characters.js     # Articulated protagonist rig (sprint/turn/dodge/recoil/hit-flash/death-collapse), civilians, Dr. Elena Lin, compact OM-8 drone, Sentinel drones, Shamblers, Runners, Armored Brutes & Titan Bosses
-│   ├── vehicles.js       # APEX GT-R, ATLAS X4, STRIDER R9 sculpted meshes + weight/suspension/gear/drift physics + traffic car builder
-│   ├── ai.js             # Lane-graph autonomous traffic obeying traffic lights + sidewalk pedestrian AI
-│   ├── missions.js       # 10 GTA-style missions across Easy/Medium/Hard/Extreme spanning all 10 worlds (races, deliveries, zombie purges, heists, bosses)
-│   ├── map.js            # Baked satellite terrain canvas (MAP_SPAN=760), circular rotating minimap, zoom/pan full map with A* GPS route
-│   ├── audio.js          # Procedural spatial Web Audio (RPM engine, tire screech, wind, river, rain, thunder, footsteps, gunshots, hits, kills, EMP, ambient score)
-│   ├── save.js           # 3-slot localStorage persistence (`survivor_spark_slot_*`, auto day/night default) + optional server sync
+│   ├── textures.js       # Anisotropic PBR textures, carbonArmorNrm weave, cape emblem generator, 4-style procedural face texture, dynamic PMREM Sky IBL
+│   ├── world.js          # Sky/clouds, dropships, 3200×3200m dynamic terrain rebuild, neutral/grass texture swap, waterfalls, re-seated boulders/trees, biome landmarks, abandoned camp/cave arch, 3D Player Base, creature ecosystem
+│   ├── characters.js     # 360° armored hero rig (4 presets, 4 hairstyles, half-mask/elite helmet, packs, glider/energy wings, aimPitch tracking, climbing) + 5 wildlife creatures + enemies/bosses
+│   ├── vehicles.js       # APEX GT-R, ATLAS X4, STRIDER R9 sculpted meshes + weight/suspension/drift physics + traffic cars
+│   ├── ai.js             # Lane-graph autonomous traffic obeying lights + sidewalk pedestrian AI
+│   ├── missions.js       # 11 missions covering all 8 mission types across all 10 worlds, with branching story choices
+│   ├── map.js            # Dynamic biome-re-baked satellite canvas (MAP_SPAN=960), rotating minimap with red enemy blips, zoom/pan GPS map
+│   ├── audio.js          # Procedural spatial Web Audio (RPM engine, wind, river, rain, thunder, footsteps, gunfire, kills, EMP, score)
+│   ├── save.js           # 3-slot localStorage persistence (`survivor_spark_slot_*`, autoAid/autoAim/time/weather) + optional server sync
 │   └── net.js            # Optional remote accounts/leaderboard client
-├── UNREAL_MIGRATION.md   # UE5 C++/Blueprint/Nanite/Lumen/World Partition/Chaos migration guide
-└── README.md             # Installation, controls, features & roadmap
+├── UNREAL_MIGRATION.md   # UE5 C++/Nanite/Lumen/VSM/World Partition/PCG/MetaHuman/Niagara/Chaos migration guide
+└── README.md             # Installation, features & full controls reference
 ```
 
 ## Key Architectural Decisions
 
-1. **Single Source of Truth (`js/worldData.js`)**: Terrain height, river carving, steel arch bridges (including the western outer-highway river crossings), road graph nodes/edges, building plots, and 11 POIs are exported from one pure JS module so physics collisions, rendered geometry, autonomous traffic lanes, A* GPS routing, and the satellite minimap stay synced.
-2. **Solid Rock & Spring-Arm Camera Collision**: Every ground-level `cliffSpecs` rock and all `260` instanced canyon boulders push solid entries into `world.colliders`. Player/enemy movement uses 2-pass `collideXZ`, while `updateCamera()` performs a 10-step spring-arm sweep from the player toward the desired camera point so the camera pulls forward instead of clipping inside or behind stone.
-3. **Multi-World Theme Switching (`js/worlds.js` + `world.applyWorldTheme()`)**: Switching worlds instantaneously repaints terrain vertex colors, swaps GLSL water/lava shader colors and emissive glow, tints or hides waterfalls, adjusts moon/planet color and scale, toggles pine forests, and applies per-world gravity and default weather while maintaining smooth day/night cycles.
-4. **Zero-Dependency Runtime**: Uses bundled `./lib/three.module.js` (Three.js r160, MIT) and native Web Audio/Canvas/DOM APIs — works both via `node server.js` and as a static site (e.g., GitHub Pages).
-5. **Performance Scalability**: Presets (`Low`, `Medium`, `High`, `Ultra`) adjust pixel ratio, shadow map size (off / 512–4096), and instanced pine tree density. Software WebGL renderers (SwiftShader/llvmpipe) automatically cap DPR and shadow resolution, and `loop()` pauses rendering behind opaque modals/menu.
+1. **10 Distinct Heightmaps Sharing Single-Source Infrastructure (`js/worldData.js` + `js/world.js`)**: `setActiveWorldBiome(wCfg)` switches `naturalTerrainHeight(x, z)` between 10 procedural biome algorithms (terraced mesas, alpine ridges, ocean coast + islets, jungle crater lakes, volcano cone + lava moat, Mars/Lunar craters, cyber canals, void monolith islands) while keeping the central city plateau, Citadel deck, South Overlook Base, and road sightline cleanly flat and aligned. Switching worlds runs `rebuildTerrainGeometry()`, swaps grass vs neutral rock PBR maps, re-seats boulders/trees (hiding underwater or steep-slope trunks), rebuilds unique horizon landmarks, spawns biome creatures, and re-bakes `map.js`.
+2. **Single WebGL Context for Live 360° Customizer**: A dedicated `charStage` group at `y = -140` with studio 3-point lighting, translucent holographic turntable pad, and `customizer_bg.jpg` backdrop renders the real animated hero rig with `scene.fog = null` — zero extra WebGL context overhead.
+3. **True 360° Spherical Camera & Full-Auto Aiming**: Uses full spherical orbit (`camPitch ∈ [-1.38, +1.38]`) paired with `camera.getWorldDirection()` ray-to-sphere hit detection + optional aim-assist toggle, allowing aiming straight UP at flying Sentinels or straight down while holding LMB for continuous automatic gunfire (`AK-47M Vanguard` 650 RPM, etc.).
+4. **Solid Rock & Spring-Arm Camera Collision**: Every ground-level rock outcrop and all `260` instanced boulders register solid colliders (`col.r` disables cleanly if submerged in an ocean biome). `updateCamera()` performs a spring-arm sweep toward the hero so geometry never clips behind rock or walls.
+5. **Performance Scalability**: Presets (`Low`, `Medium`, `High`, `Ultra`) adjust DPR, shadow maps, and pine density; Software WebGL automatically caps resolution and shadows.
 
 ## Multiplayer Readiness (Not Yet Implemented)
-
-Multiplayer networking is **not implemented**. However, simulation state is structured to support a future server-authoritative WebSocket / Colyseus / UE5 Dedicated Server architecture:
-- Player state, Spark wallet, weapon levels, outfits, powers, vehicles, world ID, and mission progress serialize cleanly via `buildSaveData()`.
-- All entity positions and road graphs are deterministic from `mulberry32` + `worldData.js`.
-- Future work required for live multiplayer: authoritative tick server, entity interpolation/delta compression, client-side prediction & reconciliation, server-side Spark/combat validation (anti-cheat), and session matchmaking.
+Multiplayer networking is **not implemented**. Simulation state (Gold, Spark, weapon levels, gear, base levels, skill nodes, achievements, alignment, visited worlds, active mission) serializes cleanly via `buildSaveData()` to support a future authoritative tick server (WebSocket / Colyseus / UE5 Dedicated Server) with server-side economy/combat validation.
 
 ## Known Limitations
-
-- **Procedural/Kitbashed 3D Character, Enemies & Vehicles**: Browser-side procedural geometry cannot match multi-million-poly MetaHuman rigs or bespoke scanned zombies/vehicles; Blender-authored `.glb` assets can replace rigs in `characters.js` / `vehicles.js` as a next step.
-- **No Skeletal Skinning / IK Foot Placement**: Procedural hierarchical joints animate running, dodge rolling, weapon recoil, zombie shambling, and death collapses cleanly on roads, but steep mountain rocks lack full raycast foot-IK.
-- **Shared World Geometry Across 10 Universes**: The 10 worlds share the expanded Valley/Citadel/Highway layout and transform biome palettes, sky/fog, water/lava shaders, waterfalls, gravity, weather, and foliage — distinct alien terrain heightmaps per world are a future milestone.
-- **No Interior Building Access Outside Research Citadel & Meridian Garage**: Other city buildings remain exterior-only.
-- **No Voice-Acted Dialogue Audio**: Story dialogue uses subtitle bars and synthesized radio cues.
-- **Pointer Lock & Audio Autoplay**: Browsers require a user gesture before Web Audio starts; mouse look works via pointer lock (double-click canvas) with click-and-drag fallback and quick-click shooting.
+- **Procedural 3D Rigs vs Scanned/MetaHuman Assets**: Browser-side articulated geometry approximates tactical armor, hair, masks, and wildlife cleanly at fast frame rates, but cannot match multi-million-poly MetaHuman facial skinning or scanned cloth simulations.
+- **No Skeletal Foot-IK or Full Building Interiors**: Outside the Research Citadel, Meridian Garage, and upgradable Overlook Outpost Base, downtown buildings remain exterior-only.
+- **Shared Central Street Grid Across Biomes**: Terrain heightmaps, coastlines, craters, canals, landmarks, wildlife, sky, and water/lava shaders change completely per world, while the central road loop & city block coordinates stay anchored so missions, GPS routing, and vehicles always remain navigable.
+- **Offline Auth & Audio Autoplay**: Account sign-in falls back cleanly to local/offline messaging when `server.js` DB is not configured (`Play as Guest` works everywhere); browsers require one click/gesture before Web Audio resumes.
