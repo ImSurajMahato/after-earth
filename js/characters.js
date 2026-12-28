@@ -43,7 +43,8 @@ function hifiGeo(name) {
   if (g) return g;
   g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+  if (d.n && d.n.length === d.p.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+  else g.computeVertexNormals();
   if (d.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
   g.setIndex(d.i);
   g.computeBoundingSphere();
