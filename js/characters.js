@@ -345,7 +345,7 @@ export function makeHeroRig(texBank, opts = {}) {
     headG.add(nose);
   }
   const facialGeo = hifiGeo('facial');
-  if (facialGeo) {
+  if (facialGeo && !hifiGeo('head')) {
     const facial = new THREE.Mesh(facialGeo, matSkin);
     facial.castShadow = true; headG.add(facial);
   }
