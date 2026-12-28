@@ -211,112 +211,156 @@ export function createTextureBank(renderer) {
     return t;
   };
 
-  /* Procedural anatomical face albedo (supports 4 beard/face styles + scars + iris color) */
-  bank.makeFaceTexture = (skinHex = '#d8a688', hairHex = '#1f1813', beard = true, faceStyle = 'stubble') => {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  /* Procedural 1024px anatomical face albedo (supports 4 v11 beard/face styles + scars + v10.1 decay variant for infected) */
+  bank.makeFaceTexture = (skinHex = '#d8a688', hairHex = '#1f1813', beard = true, faceStyle = 'stubble', decay = false) => {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
     const g = c.getContext('2d');
-    g.fillStyle = skinHex; g.fillRect(0, 0, 512, 256);
-    const cx = 256;
+    g.fillStyle = skinHex; g.fillRect(0, 0, 1024, 512);
+    const cx = 512, cy = 256;
     // Ambient occlusion & forehead/jaw shading
-    const bg = g.createLinearGradient(0, 0, 0, 256);
+    const bg = g.createLinearGradient(0, 0, 0, 512);
     bg.addColorStop(0.0, 'rgba(18,12,8,0.48)');
     bg.addColorStop(0.20, 'rgba(18,12,8,0.0)');
     bg.addColorStop(0.68, 'rgba(28,14,10,0.06)');
     bg.addColorStop(1.0, 'rgba(18,10,6,0.48)');
-    g.fillStyle = bg; g.fillRect(0, 0, 512, 256);
+    g.fillStyle = bg; g.fillRect(0, 0, 1024, 512);
     // Side cheekbone sculpting
     for (const side of [-1, 1]) {
-      const ck = g.createRadialGradient(cx + side * 66, 150, 8, cx + side * 66, 150, 44);
+      const ck = g.createRadialGradient(cx + side * 132, 300, 16, cx + side * 132, 300, 88);
       ck.addColorStop(0, 'rgba(28,14,10,0.22)'); ck.addColorStop(1, 'rgba(28,14,10,0)');
-      g.fillStyle = ck; g.fillRect(cx + side * 66 - 48, 100, 96, 100);
+      g.fillStyle = ck; g.fillRect(cx + side * 132 - 96, 200, 192, 200);
+    }
+    // Fine skin pores & micro-highlights (deterministic)
+    let pr = 1337;
+    const rnd = () => { pr = (pr * 16807) % 2147483647; return pr / 2147483647; };
+    for (let i = 0; i < 4200; i++) {
+      const rx = rnd() * 1024, ry = rnd() * 512;
+      g.fillStyle = `rgba(60,34,24,${(0.02 + rnd() * 0.035).toFixed(3)})`;
+      g.fillRect(rx, ry, 1.6, 1.6);
+    }
+    for (let i = 0; i < 1500; i++) {
+      const rx = rnd() * 1024, ry = rnd() * 512;
+      g.fillStyle = `rgba(255,230,208,${(0.02 + rnd() * 0.05).toFixed(3)})`;
+      g.fillRect(rx, ry, 2.6, 1.5);
     }
 
     // Beard / Stubble / Goatee / Clean
     const bMode = beard === false ? 'clean' : (faceStyle === 'full' || faceStyle === 'goatee' || faceStyle === 'clean' ? faceStyle : 'stubble');
     if (bMode !== 'clean') {
-      const rad = bMode === 'full' ? 78 : bMode === 'goatee' ? 38 : 70;
-      const alpha = bMode === 'full' ? 0.78 : bMode === 'goatee' ? 0.68 : 0.44;
-      const sg = g.createRadialGradient(cx, 190, 10, cx, 186, rad);
+      const rad = bMode === 'full' ? 156 : bMode === 'goatee' ? 76 : 140;
+      const alpha = bMode === 'full' ? 0.78 : bMode === 'goatee' ? 0.68 : 0.48;
+      const sg = g.createRadialGradient(cx, 380, 20, cx, 372, rad);
       sg.addColorStop(0, `rgba(24,18,14,${alpha})`);
       sg.addColorStop(0.68, `rgba(24,18,14,${alpha * 0.55})`);
       sg.addColorStop(1, 'rgba(24,18,14,0)');
-      g.fillStyle = sg; g.fillRect(cx - 88, 134, 176, 114);
+      g.fillStyle = sg; g.fillRect(cx - 176, 268, 352, 228);
       g.fillStyle = `rgba(20,14,10,${alpha * 0.5})`;
-      const dots = bMode === 'full' ? 1800 : 900;
+      const dots = bMode === 'full' ? 3200 : 2000;
       for (let i = 0; i < dots; i++) {
-        const rx = cx + (((i * 73) % 1000) / 1000 - 0.5) * (bMode === 'goatee' ? 54 : 118);
-        const ry = 152 + (((i * 127) % 1000) / 1000) * 68;
-        const dx = (rx - cx) / (bMode === 'goatee' ? 28 : 58), dy = (ry - 186) / 38;
-        if (dx * dx + dy * dy < 1.0 && !(Math.abs(rx - cx) < 16 && ry > 158 && ry < 171)) {
-          g.fillRect(rx, ry, 1.5, 2.2);
+        const rx = cx + (((i * 73) % 1000) / 1000 - 0.5) * (bMode === 'goatee' ? 108 : 236);
+        const ry = 304 + (((i * 127) % 1000) / 1000) * 136;
+        const dx = (rx - cx) / (bMode === 'goatee' ? 56 : 116), dy = (ry - 372) / 76;
+        if (dx * dx + dy * dy < 1.0 && !(Math.abs(rx - cx) < 32 && ry > 316 && ry < 342)) {
+          g.fillRect(rx, ry, 2.8, 4.0);
         }
       }
       g.fillStyle = `rgba(22,16,12,${alpha * 0.72})`;
-      g.beginPath(); g.ellipse(cx, 160, 21, 5.2, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(cx, 320, 42, 11, 0, 0, Math.PI * 2); g.fill();
     }
 
     // Cheek warmth & bridge contour
     for (const side of [-1, 1]) {
-      const cg = g.createRadialGradient(cx + side * 34, 138, 4, cx + side * 34, 138, 28);
+      const cg = g.createRadialGradient(cx + side * 68, 276, 8, cx + side * 68, 276, 56);
       cg.addColorStop(0, 'rgba(185,95,82,0.20)'); cg.addColorStop(1, 'rgba(185,95,82,0)');
-      g.fillStyle = cg; g.fillRect(cx + side * 34 - 30, 108, 60, 60);
+      g.fillStyle = cg; g.fillRect(cx + side * 68 - 60, 216, 120, 120);
     }
 
     // Optional battle scar on left cheek & brow
     if (faceStyle === 'scar') {
-      g.strokeStyle = 'rgba(155,72,62,0.62)'; g.lineWidth = 2.6;
-      g.beginPath(); g.moveTo(cx + 30, 92); g.lineTo(cx + 42, 138); g.stroke();
-      g.strokeStyle = 'rgba(255,220,200,0.35)'; g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(cx + 32, 92); g.lineTo(cx + 44, 138); g.stroke();
+      g.strokeStyle = 'rgba(155,72,62,0.62)'; g.lineWidth = 5.2;
+      g.beginPath(); g.moveTo(cx + 60, 184); g.lineTo(cx + 84, 276); g.stroke();
+      g.strokeStyle = 'rgba(255,220,200,0.35)'; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(cx + 64, 184); g.lineTo(cx + 88, 276); g.stroke();
     }
 
     // Sharp arched eyebrows & deep eye-socket AO
     for (const side of [-1, 1]) {
-      g.strokeStyle = hairHex; g.lineWidth = 6.2; g.lineCap = 'round';
+      g.strokeStyle = hairHex; g.lineWidth = 13; g.lineCap = 'round';
       g.beginPath();
-      g.moveTo(cx + side * 11, 104);
-      g.quadraticCurveTo(cx + side * 27, 96, cx + side * 44, 102);
+      g.moveTo(cx + side * 22, 208);
+      g.quadraticCurveTo(cx + side * 54, 192, cx + side * 88, 204);
       g.stroke();
       g.fillStyle = 'rgba(42,24,18,0.28)';
-      g.beginPath(); g.ellipse(cx + side * 26, 113, 17, 8, 0, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.ellipse(cx + side * 52, 226, 34, 16, 0, 0, Math.PI * 2); g.fill();
     }
 
-    // Detailed realistic eyes (almond shape, dark iris ring, catchlight)
+    // Realistic eyes: socket AO, sclera, layered iris, limbal ring, pupil, catchlight, lashes
     for (const side of [-1, 1]) {
-      const ex = cx + side * 26, ey = 115;
-      g.fillStyle = '#eeeae2';
-      g.beginPath(); g.ellipse(ex, ey, 11, 5.4, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = faceStyle === 'scar' ? '#4d6b7c' : '#4f6246';
-      g.beginPath(); g.arc(ex, ey, 4.9, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#121216';
-      g.beginPath(); g.arc(ex, ey, 2.5, 0, Math.PI * 2); g.fill();
+      const ex = cx + side * 52, ey = 232;
+      g.fillStyle = 'rgba(60,34,26,0.30)';
+      g.beginPath(); g.ellipse(ex, ey, 26, 15, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = decay ? '#cfd4c2' : '#ece9e1';
+      g.beginPath(); g.ellipse(ex, ey, 21, 11, 0, 0, Math.PI * 2); g.fill();
+      const ir = g.createRadialGradient(ex, ey, 1, ex, ey, 10);
+      ir.addColorStop(0, decay ? '#e8ecdd' : (faceStyle === 'scar' ? '#6d94aa' : '#6f8a66'));
+      ir.addColorStop(0.7, decay ? '#b9c4ae' : (faceStyle === 'scar' ? '#4d6b7c' : '#4c6148'));
+      ir.addColorStop(1, '#0d100c');
+      g.fillStyle = ir;
+      g.beginPath(); g.arc(ex, ey, 9.6, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(10,12,10,0.85)'; g.lineWidth = 2.4;
+      g.beginPath(); g.arc(ex, ey, 9.6, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#0a0a0c';
+      g.beginPath(); g.arc(ex, ey, 4.6, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#ffffff';
-      g.beginPath(); g.arc(ex + 1.8, ey - 1.6, 1.35, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = '#18100c'; g.lineWidth = 2.8;
-      g.beginPath(); g.moveTo(ex - 11.5, ey + 0.4); g.quadraticCurveTo(ex, ey - 7.4, ex + 11.5, ey + 0.4); g.stroke();
-      g.strokeStyle = 'rgba(45,25,18,0.35)'; g.lineWidth = 1.4;
-      g.beginPath(); g.moveTo(ex - 10, ey + 3.2); g.quadraticCurveTo(ex, ey + 6.5, ex + 10, ey + 3.2); g.stroke();
+      g.beginPath(); g.arc(ex + 3.4, ey - 3.2, 2.2, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#1d1410'; g.lineWidth = 4.5;
+      g.beginPath(); g.moveTo(ex - 22, ey + 1); g.quadraticCurveTo(ex, ey - 14, ex + 22, ey + 1); g.stroke();
+      g.strokeStyle = 'rgba(40,26,20,0.5)'; g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(ex - 18, ey + 8); g.quadraticCurveTo(ex, ey + 12, ex + 18, ey + 8); g.stroke();
     }
 
     // Nose bridge specular & nostrils
-    g.fillStyle = 'rgba(255,238,220,0.28)'; g.fillRect(cx - 3.5, 112, 7, 30);
+    g.fillStyle = 'rgba(255,238,220,0.24)'; g.fillRect(cx - 8, 224, 16, 56);
     g.fillStyle = 'rgba(72,40,30,0.32)';
-    g.beginPath(); g.ellipse(cx - 6.5, 146, 4.6, 2.5, 0, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(cx + 6.5, 146, 4.6, 2.5, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(cx - 12, 292, 9, 5.2, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(cx + 12, 292, 9, 5.2, 0, 0, Math.PI * 2); g.fill();
 
-    // Sculpted lips with lower specular highlight
-    g.fillStyle = '#9c645c';
-    g.beginPath(); g.ellipse(cx, 170, 15.5, 4.9, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,215,205,0.26)';
-    g.beginPath(); g.ellipse(cx, 172.5, 8, 1.6, 0, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(48,20,18,0.72)'; g.lineWidth = 1.8;
-    g.beginPath(); g.moveTo(cx - 16, 169.5); g.quadraticCurveTo(cx, 171.2, cx + 16, 169.5); g.stroke();
+    // Sculpted two-tone lips with specular highlight
+    g.fillStyle = decay ? '#6e4a48' : '#a06a60';
+    g.beginPath(); g.ellipse(cx, 340, 30, 9.6, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,214,200,0.25)';
+    g.beginPath(); g.ellipse(cx, 336, 22, 4.2, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = 'rgba(58,28,24,0.65)'; g.lineWidth = 3.2;
+    g.beginPath(); g.moveTo(cx - 32, 339); g.quadraticCurveTo(cx, 342, cx + 32, 339); g.stroke();
+
+    // Decay overlay for infected enemies: sickly tint, necrotic blotches, dark veins
+    if (decay) {
+      g.save();
+      g.beginPath(); g.ellipse(cx, cy + 10, 300, 235, 0, 0, Math.PI * 2); g.clip();
+      g.fillStyle = 'rgba(94,120,84,0.30)'; g.fillRect(cx - 320, 0, 640, 512);
+      for (let i = 0; i < 26; i++) {
+        const bx = cx + (rnd() - 0.5) * 440, by = 60 + rnd() * 380, r = 14 + rnd() * 34;
+        const bg2 = g.createRadialGradient(bx, by, 1, bx, by, r);
+        bg2.addColorStop(0, `rgba(${70 + (rnd() * 40 | 0)},${30 + (rnd() * 30 | 0)},${44 + (rnd() * 30 | 0)},0.5)`);
+        bg2.addColorStop(1, 'rgba(60,24,36,0)');
+        g.fillStyle = bg2; g.beginPath(); g.arc(bx, by, r, 0, Math.PI * 2); g.fill();
+      }
+      g.strokeStyle = 'rgba(52,26,48,0.45)'; g.lineWidth = 2.2;
+      for (let i = 0; i < 14; i++) {
+        const sxp = cx + (rnd() - 0.5) * 360, syp = 90 + rnd() * 300;
+        g.beginPath(); g.moveTo(sxp, syp);
+        let pxp = sxp, pyp = syp;
+        for (let s2 = 0; s2 < 5; s2++) { pxp += (rnd() - 0.5) * 60; pyp += (rnd() - 0.5) * 50; g.lineTo(pxp, pyp); }
+        g.stroke();
+      }
+      g.restore();
+    }
 
     // Sideburns & hairline
     g.fillStyle = hairHex;
-    g.fillRect(0, 0, 512, 46);
-    g.fillRect(0, 0, 114, 168);
-    g.fillRect(398, 0, 114, 168);
+    g.fillRect(0, 0, 1024, 92);
+    g.fillRect(0, 0, 224, 336);
+    g.fillRect(800, 0, 224, 336);
 
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;

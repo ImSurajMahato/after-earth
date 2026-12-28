@@ -40,6 +40,7 @@ export function makeHeroRig(texBank, opts = {}) {
     skin: '#e0b294', hair: '#1c1613', cape: 0x1d2638, capeOn: true,
     beard: true, faceStyle: 'stubble', hairStyle: 'spiky',
     mask: 'none', backpack: 'none', wings: 'none',
+    decay: false, horns: false, seed: 1,
     isCivilian: false,
   }, opts);
 
@@ -286,7 +287,7 @@ export function makeHeroRig(texBank, opts = {}) {
   headG.position.set(0, 0.665, 0.012);
   torsoG.add(headG);
 
-  const faceTex = texBank.makeFaceTexture(cfg.skin, cfg.hair, cfg.beard, cfg.faceStyle);
+  const faceTex = texBank.makeFaceTexture(cfg.skin, cfg.hair, cfg.beard, cfg.faceStyle, cfg.decay);
   const headMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.48, metalness: 0.02 });
   const skullGeo = new THREE.SphereGeometry(0.108, 28, 22);
   skullGeo.rotateY(-Math.PI / 2);
@@ -310,6 +311,9 @@ export function makeHeroRig(texBank, opts = {}) {
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), matSkin);
     ear.scale.set(0.45, 1.0, 0.72); ear.position.set(side * 0.100, -0.004, -0.008); headG.add(ear);
+    const concha = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), matSkin);
+    concha.scale.set(0.5, 0.85, 0.55); concha.position.set(side * 0.106, -0.006, -0.004);
+    concha.rotation.y = side * 0.5; headG.add(concha);
   }
 
   // 4 Distinct 3D Hairstyles!
@@ -320,13 +324,18 @@ export function makeHeroRig(texBank, opts = {}) {
     crown.scale.set(1.01, 1.10, 1.06); crown.position.set(0, 0.024, -0.012); crown.rotation.x = -0.26; hg.add(crown);
     const backCap = new THREE.Mesh(new THREE.SphereGeometry(0.111, 14, 10, Math.PI * 0.65, Math.PI * 1.7, 0.25, Math.PI * 0.55), matHair);
     backCap.scale.set(1.0, 1.10, 1.04); backCap.position.set(0, 0.012, -0.014); hg.add(backCap);
+    for (const side of [-1, 1]) {
+      const burn = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.048, 0.028), matHair);
+      burn.position.set(side * 0.095, -0.018, 0.032); burn.rotation.y = side * 0.35; hg.add(burn);
+    }
     if (styleName === 'spiky') {
-      for (let i = 0; i < 20; i++) {
-        const ang = (i / 20) * Math.PI * 2;
+      for (let i = 0; i < 22; i++) {
+        const ang = (i / 22) * Math.PI * 2;
         const isF = Math.cos(ang) > 0.25;
-        const lock = new THREE.Mesh(new THREE.ConeGeometry(0.025 + (i % 3) * 0.008, isF ? 0.095 : 0.115, 6), matHair);
-        lock.position.set(Math.sin(ang) * 0.078, isF ? 0.118 : 0.082, Math.cos(ang) * 0.072 - 0.012);
-        lock.rotation.set(Math.cos(ang) * (isF ? 0.52 : -0.78), ang, Math.sin(ang) * 0.36);
+        const isEdge = !isF && Math.sin(ang) > 0.55;
+        const lock = new THREE.Mesh(new THREE.ConeGeometry(0.024 + (i % 4) * 0.007, isF ? 0.095 : isEdge ? 0.135 : 0.115, 6), matHair);
+        lock.position.set(Math.sin(ang) * 0.078, isF ? 0.118 : isEdge ? 0.052 : 0.082, Math.cos(ang) * 0.072 - 0.012);
+        lock.rotation.set(Math.cos(ang) * (isF ? 0.52 : isEdge ? -0.28 : -0.78), ang, Math.sin(ang) * 0.36);
         hg.add(lock);
       }
     } else if (styleName === 'swept') {
@@ -420,8 +429,20 @@ export function makeHeroRig(texBank, opts = {}) {
     if (!cfg.isCivilian) {
       const bracerGlow = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.14, 0.014), matAccent);
       bracerGlow.position.set(side * 0.044, -0.13, 0.026); el.add(bracerGlow);
-      const glove = new THREE.Mesh(new THREE.BoxGeometry(0.066, 0.092, 0.072), matBoot);
-      glove.position.set(0, -0.27, 0.005); el.add(glove);
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.075, 0.052), matBoot);
+      palm.position.set(0, -0.258, 0.002); palm.castShadow = true; el.add(palm);
+      const knuckleRow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.048), matStrap);
+      knuckleRow.position.set(0, -0.292, 0.002); el.add(knuckleRow);
+      for (let fi = 0; fi < 4; fi++) {
+        const fg = new THREE.Mesh(new THREE.BoxGeometry(0.0115, 0.06, 0.0125), matBoot);
+        fg.position.set(-0.021 + fi * 0.014, -0.326, 0.004);
+        fg.rotation.x = fi === 0 ? 0.22 : fi === 3 ? -0.16 : 0.05;
+        el.add(fg);
+      }
+      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.05, 0.013), matBoot);
+      thumb.position.set(-side * 0.031, -0.283, 0.022);
+      thumb.rotation.z = side * 0.55; thumb.rotation.x = 0.3;
+      el.add(thumb);
       if (side === -1) {
         const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.062, 0.072), matArmor);
         wrist.position.set(0, -0.20, 0); el.add(wrist);
@@ -485,6 +506,34 @@ export function makeHeroRig(texBank, opts = {}) {
     else { torsoG.add(rifle); rifle.position.set(0.07, 0.30, -0.28); rifle.rotation.set(0.10, Math.PI, -0.82); }
   }
 
+  /* ---- Infected decay extras: necrotic lumps, tattered strips, boss horns (v10.2) ---- */
+  if (cfg.decay) {
+    let lsd = 3 + (cfg.seed || 1) * 17;
+    const lr = () => { lsd = (lsd * 16807) % 2147483647; return lsd / 2147483647; };
+    const lumpMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(cfg.skin).offsetHSL(0.03, 0.05, -0.16), roughness: 0.9 });
+    const lumpCount = 4 + Math.floor(lr() * 3);
+    for (let i = 0; i < lumpCount; i++) {
+      const lump = new THREE.Mesh(new THREE.SphereGeometry(0.018 + lr() * 0.02, 7, 6), lumpMat);
+      if (i < 2) lump.position.set((lr() - 0.5) * 0.12, 0.04 + lr() * 0.06, 0.07 + lr() * 0.02);
+      else lump.position.set((lr() - 0.5) * 0.2, 0.2 + lr() * 0.5, (lr() - 0.5) * 0.3);
+      headG.add(lump);
+    }
+    for (let i = 0; i < 3; i++) {
+      const tear = new THREE.Mesh(new THREE.PlaneGeometry(0.05 + lr() * 0.05, 0.16 + lr() * 0.1), new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.95, side: THREE.DoubleSide }));
+      tear.position.set((lr() - 0.5) * 0.34, 0.08 + lr() * 0.3, (i % 2 === 0 ? 1 : -1) * 0.16);
+      tear.rotation.set((lr() - 0.5) * 0.4, 0, (lr() - 0.5) * 0.5);
+      torsoG.add(tear);
+    }
+    if (cfg.horns) {
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 7), new THREE.MeshStandardMaterial({ color: 0x2a2126, roughness: 0.35, metalness: 0.4 }));
+        horn.position.set(side * 0.095, 0.12, -0.02);
+        horn.rotation.z = side * 0.85;
+        headG.add(horn);
+      }
+    }
+  }
+
   const contactSh = new THREE.Mesh(
     new THREE.CircleGeometry(0.45, 18),
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false })
@@ -520,14 +569,15 @@ export function makeHeroRig(texBank, opts = {}) {
       if (look.wings !== undefined) cfg.wings = look.wings;
       applyGear(cfg.backpack, cfg.wings);
     }
-    if (look.skin !== undefined || look.hair !== undefined || look.beard !== undefined || look.faceStyle !== undefined) {
+    if (look.skin !== undefined || look.hair !== undefined || look.beard !== undefined || look.faceStyle !== undefined || look.decay !== undefined) {
       cfg.skin = look.skin ?? cfg.skin;
       cfg.hair = look.hair ?? cfg.hair;
       cfg.beard = look.beard ?? cfg.beard;
       cfg.faceStyle = look.faceStyle ?? cfg.faceStyle;
+      cfg.decay = look.decay ?? cfg.decay;
       matSkin.color.set(cfg.skin);
       matHair.color.set(cfg.hair);
-      const nt = texBank.makeFaceTexture(cfg.skin, cfg.hair, cfg.beard, cfg.faceStyle);
+      const nt = texBank.makeFaceTexture(cfg.skin, cfg.hair, cfg.beard, cfg.faceStyle, cfg.decay);
       headMat.map.dispose(); headMat.map = nt; headMat.needsUpdate = true;
     }
   }
@@ -733,7 +783,9 @@ export function makeEnemyHumanoid(texBank, kind = 'shambler', customName = '', c
   const rig = makeHeroRig(texBank, {
     jacket: cfg.jacket, pants: cfg.pants, armor: cfg.armor, accent: cfg.accent,
     skin: cfg.skin, hair: '#1d1d1c', beard: kind !== 'runner', capeOn: kind === 'boss',
-    cape: 0x3a0f28, isCivilian: kind === 'shambler' || kind === 'runner',
+    cape: 0x3a0f28, decay: true, horns: kind === 'boss',
+    seed: Math.floor(Math.random() * 100000) + 2,
+    isCivilian: kind === 'shambler' || kind === 'runner',
     mask: kind === 'brute' || kind === 'boss' ? 'elite' : 'none',
   });
   rig.group.scale.setScalar(cfg.scale);
