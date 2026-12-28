@@ -8,6 +8,7 @@ import {
   naturalTerrainHeight, isRoadSurface, riverDist, getRoadY, setActiveWorldBiome,
 } from './worldData.js';
 import { makeCreature } from './characters.js';
+import { WORLD_HIFI } from './worldhifi.js';
 
 export const WEATHER_MODES = ['sunny', 'cloudy', 'fog', 'rain', 'heavyrain', 'storm'];
 
@@ -1069,11 +1070,24 @@ export function buildWorld(scene, texBank, renderer) {
   }
 
   const MAX_TREES = 440;
-  const trunkGeo = new THREE.CylinderGeometry(0.10, 0.28, 9.2, 6);
-  trunkGeo.translate(0, 4.6, 0);
-  const canopyGeo = buildPineCanopyGeometry();
+  const hTree = WORLD_HIFI || {};
+  function hGeoW(d) {
+    if (!d || !d.p) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+    if (d.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+    if (d.c) geo.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3));
+    geo.setIndex(d.i);
+    return geo;
+  }
+  const trunkGeo = hGeoW(hTree.trunk) || new THREE.CylinderGeometry(0.10, 0.28, 9.2, 6);
+  if (!hTree.trunk) trunkGeo.translate(0, 4.6, 0);
+  const canopyGeo = hGeoW(hTree.canopy) || buildPineCanopyGeometry();
+  const treeMat = hTree.canopy ? new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
+    vertexColors: true, roughness: 0.92, metalness: 0.0 }) : pineMat;
   const trunkInst = new THREE.InstancedMesh(trunkGeo, barkMat, MAX_TREES);
-  const canopyInst = new THREE.InstancedMesh(canopyGeo, pineMat, MAX_TREES);
+  const canopyInst = new THREE.InstancedMesh(canopyGeo, treeMat, MAX_TREES);
   const treeRecords = [];
   {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();

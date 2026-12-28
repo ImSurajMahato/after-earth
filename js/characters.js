@@ -857,16 +857,30 @@ export function makeCreature(texBank, species = 'stag') {
     tail.rotation.x = Math.PI / 2; tail.position.z = -1.3; g.add(tail);
     return { group: g, fly: true };
   }
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 1.3), mat);
-  torso.position.y = 0.88; torso.castShadow = true; g.add(torso);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.44), mat);
-  head.position.set(0, 1.25, 0.72); g.add(head);
+  const hi = hifiGeo('stagTorso');
   const legs = [];
-  for (const [lx, lz] of [[-0.2, 0.45], [0.2, 0.45], [-0.2, -0.45], [0.2, -0.45]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.12), mat);
-    leg.position.set(lx, 0.36, lz); g.add(leg); legs.push(leg);
+  if (hi) {
+    for (const pn of ['stagTorso', 'stagNeck', 'stagHead', 'stagExtras']) {
+      const m = new THREE.Mesh(hifiGeo(pn), mat); m.castShadow = true; g.add(m);
+    }
+    for (const [lx, lz] of [[-0.2, 0.45], [0.2, 0.45], [-0.2, -0.45], [0.2, -0.45]]) {
+      const leg = new THREE.Mesh(hifiGeo('stagLeg'), mat);
+      leg.position.set(lx, 0.72, lz); leg.castShadow = true; g.add(leg); legs.push(leg);
+    }
+  } else {
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.52, 1.3), mat);
+    torso.position.y = 0.88; torso.castShadow = true; g.add(torso);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.44), mat);
+    head.position.set(0, 1.25, 0.72); g.add(head);
+    for (const [lx, lz] of [[-0.2, 0.45], [0.2, 0.45], [-0.2, -0.45], [0.2, -0.45]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.72, 0.12), mat);
+      leg.position.set(lx, 0.36, lz); g.add(leg); legs.push(leg);
+    }
   }
-  if (species === 'stag') {
+  if (species === 'stag' && hi) {
+    const antM = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0xd9cba8, roughness: 0.62, metalness: 0.04 });
+    const ant = new THREE.Mesh(hifiGeo('stagAntlers'), antM); ant.castShadow = true; g.add(ant);
+  } else if (species === 'stag') {
     const antM = new THREE.MeshBasicMaterial({ color: 0xe6dac4 });
     for (const s of [-1, 1]) {
       const a = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.45, 0.05), antM);
