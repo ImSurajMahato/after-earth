@@ -329,3 +329,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #070b12; c
 .pmTitle { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: var(--accent); text-transform: uppercase; }
 #photoModeBar select, #photoModeBar input { background: #141e2e; color: #fff; border: 1px solid var(--border); padding: 4px 8px; font-size: 11px; }
 #photoModeBar label { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+
+/* Underwater view tint */
+#waterTint{position:fixed;inset:0;z-index:45;display:none;pointer-events:none;background:rgba(20,70,120,.34);box-shadow:inset 0 0 160px rgba(8,38,78,.85)}

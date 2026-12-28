@@ -34,7 +34,7 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.26;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -764,7 +764,9 @@ function updatePlayer(dt) {
   player.pos.x = nx; player.pos.z = nz;
 
   const swim = isInWater(nx, nz) && !activeWorld.lava;
-  const groundY = swim ? WATER_Y - 0.85 : terrainHeight(nx, nz);
+  // Realistic swimming: buoyant float at the surface, hold Space to stroke up, crouch to dive; never clips the lakebed!
+  const swimDepth = player.crouch ? WATER_Y - 1.7 : (keys.Space ? WATER_Y - 0.06 : WATER_Y - 0.7);
+  const groundY = swim ? Math.max(swimDepth + Math.sin(performance.now() * 0.0016) * 0.05, terrainHeight(nx, nz)) : terrainHeight(nx, nz);
   if (isInWater(nx, nz) && activeWorld.lava && player.pos.y <= WATER_Y + 0.3) damagePlayer(18 * dt);
 
   // Smooth Climbing / Mantling when holding Space near rocks/walls!
@@ -773,9 +775,18 @@ function updatePlayer(dt) {
   const jumpPow = 8.6 * (hasSkill('m_jmp1') ? 1.22 : 1) * (heroLook.wings === 'energy' ? 1.18 : 1);
   if (player.climbing) { player.vy = 5.2; player.onGround = false; }
   else if (keys.Space && player.onGround && !swim) { player.vy = jumpPow; player.onGround = false; Sfx.jump(); }
-  player.vy = swim ? 0 : player.vy - grav * dt;
-  player.pos.y += player.vy * dt;
-  if (player.pos.y <= groundY) { player.pos.y = groundY; player.vy = 0; player.onGround = true; }
+  if (swim) {
+    player.vy += (groundY - player.pos.y) * 13.0 * dt - player.vy * 3.2 * dt; /* buoyancy spring toward float depth */
+    player.vy = Math.max(-3.5, Math.min(3.5, player.vy));
+    player.pos.y += player.vy * dt;
+    const bed = terrainHeight(nx, nz);
+    if (player.pos.y <= bed) { player.pos.y = bed; player.vy = 0; player.onGround = true; }
+    else player.onGround = false;
+  } else {
+    player.vy = player.vy - grav * dt;
+    player.pos.y += player.vy * dt;
+    if (player.pos.y <= groundY) { player.pos.y = groundY; player.vy = 0; player.onGround = true; }
+  }
 
   const tgtYaw = (aiming || firingHold || camMode === 'fpp') ? camYaw + Math.PI : (player.speed > 0.2 ? Math.atan2(vx, vz) : player.yaw);
   player.yaw = lerpAngle(player.yaw, tgtYaw, Math.min(1, dt * 12));
@@ -1472,6 +1483,7 @@ function loop() {
     if (eb.life <= 0) { scene.remove(eb.mesh); enemyBolts.splice(i, 1); }
   }
   updateCamera(dt); hdr.render();
+  const wt = document.getElementById('waterTint'); if (wt) wt.style.display = (!inVehicle && !openModalId && camera.position.y < WATER_Y - 0.02) ? 'block' : 'none';
 }
 
 // Instant QA inspection hooks bypass loading/login cleanly!
