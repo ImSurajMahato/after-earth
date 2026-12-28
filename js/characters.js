@@ -63,18 +63,20 @@ export function makeHeroRig(texBank, opts = {}) {
   }, opts);
 
   const g = new THREE.Group();
-  const fabricNrm = texBank.cloneTiled(texBank.fabricNrm, 2, 2);
+  const fabricNrm = texBank.cloneTiled(texBank.fabricNrm, 3, 3);
+  const weaveNrm = texBank.cloneTiled(texBank.fabricNrm, 4, 4);
   const armorNrm = cfg.isCivilian ? fabricNrm : (texBank.carbonArmorNrm || texBank.brushedMetalNrm);
   const metalNrm = texBank.brushedMetalNrm;
 
-  const matJacket = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.jacket, roughness: 0.56, metalness: 0.14, normalMap: fabricNrm, normalScale: new THREE.Vector2(0.85, 0.85) });
-  const matPants  = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.pants,  roughness: 0.62, metalness: 0.12, normalMap: fabricNrm, normalScale: new THREE.Vector2(0.7, 0.7) });
+  /* Textile-grade cloth: physical sheen/clearcoat weave for a premium fabric read */
+  const matJacket = new THREE.MeshPhysicalMaterial({ envMapIntensity: 0.5, color: cfg.jacket, roughness: 0.52, metalness: 0.10, clearcoat: 0.28, clearcoatRoughness: 0.55, sheen: 0.30, sheenRoughness: 0.7, normalMap: fabricNrm, normalScale: new THREE.Vector2(1.15, 1.15) });
+  const matPants  = new THREE.MeshPhysicalMaterial({ envMapIntensity: 0.5, color: cfg.pants,  roughness: 0.60, metalness: 0.12, clearcoat: 0.16, clearcoatRoughness: 0.6, sheen: 0.24, sheenRoughness: 0.75, normalMap: weaveNrm, normalScale: new THREE.Vector2(1.05, 1.05) });
   const matArmor  = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.armor,  roughness: 0.34, metalness: 0.58, normalMap: armorNrm,  normalScale: new THREE.Vector2(0.75, 0.75) });
   const matStrap  = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x222936, roughness: 0.54, metalness: 0.20 });
   const matBoot   = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x252e3c, roughness: 0.44, metalness: 0.26 });
   const matAccent = new THREE.MeshBasicMaterial({ color: cfg.accent });
-  const matSkin   = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.skin, roughness: 0.52, metalness: 0.02 });
-  const matHair   = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.hair, roughness: 0.66, metalness: 0.08 });
+  const matSkin   = new THREE.MeshPhysicalMaterial({ envMapIntensity: 0.5, color: cfg.skin, roughness: 0.42, metalness: 0.02, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color(0xffd9c2) });
+  const matHair   = new THREE.MeshPhysicalMaterial({ envMapIntensity: 0.5, color: cfg.hair, roughness: 0.62, metalness: 0.10, sheen: 0.35, sheenRoughness: 0.35, sheenColor: new THREE.Color(0x9fb4d8) });
   const capeTex   = cfg.isCivilian ? null : texBank.makeCapeTexture(cfg.cape, '#' + Number(cfg.accent).toString(16).padStart(6, '0'));
   const matCape   = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     color: cfg.isCivilian ? cfg.cape : 0xffffff, map: capeTex,

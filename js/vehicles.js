@@ -37,7 +37,7 @@ export function createVehicleMesh(texBank, spec, custom = {}, withSpotLight = tr
     normalMap: texBank.brushedMetalNrm, normalScale: new THREE.Vector2(0.18, 0.18),
   });
   const trimMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x16191f, roughness: 0.55, metalness: 0.35 });
-  const glassMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x111a26, roughness: 0.06, metalness: 0.92, transparent: true, opacity: 0.78 });
+  const glassMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x111a26, roughness: 0.06, metalness: 0.92, transparent: true, opacity: 0.58 });
   const tireMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x15171c, roughness: 0.88, metalness: 0.04, map: texBank.tireTex });
   const rimMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: custom.rimColor ?? 0xb8c0cc, roughness: 0.22, metalness: 0.9 });
   const headMat = new THREE.MeshBasicMaterial({ color: custom.headlightColor ?? 0xfff5dc });
@@ -130,6 +130,62 @@ export function createVehicleMesh(texBank, spec, custom = {}, withSpotLight = tr
     indM.position.set(sx * (wid * 0.44), groundClear + 0.44, hl + 0.01);
     bodyPivot.add(indM);
   }
+
+  /* ---- Part-by-part exterior + interior detail package ---- */
+  const cabinZ = spec.id === 'atlas' ? -0.35 : -0.18;
+  const intMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.4, color: 0x24262c, roughness: 0.9 });
+  const intTrim = new THREE.MeshStandardMaterial({ envMapIntensity: 0.4, color: 0x3a3f47, roughness: 0.55, metalness: 0.5 });
+  for (const sx of [-1, 1]) {
+    // wing mirror on an arm
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.04), trimMat);
+    arm.position.set(sx * (wid * 0.5 + 0.06), winY + 0.07, cabinZ + winL * 0.5 - 0.08);
+    bodyPivot.add(arm);
+    const mir = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.08, 0.16), trimMat);
+    mir.position.set(sx * (wid * 0.5 + 0.14), winY + 0.09, arm.position.z);
+    mir.castShadow = true; bodyPivot.add(mir);
+    // door seam + handle
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.012, hgt * 0.34, 0.03), trimMat);
+    seam.position.set(sx * (wid * 0.5 + 0.005), groundClear + hgt * 0.36, cabinZ - 0.12);
+    bodyPivot.add(seam);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.032, 0.15), intTrim);
+    handle.position.set(sx * (wid * 0.49), winY - 0.24, cabinZ + 0.02);
+    bodyPivot.add(handle);
+    // exhaust tip
+    const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.15, 10), rimMat);
+    ex.rotation.x = Math.PI / 2;
+    ex.position.set(sx * (spec.id === 'apex' ? 0.3 : 0.36), groundClear + 0.12, -hl + 0.05);
+    bodyPivot.add(ex);
+  }
+  // rear license plate
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.13, 0.025), new THREE.MeshStandardMaterial({ envMapIntensity: 0.4, color: 0xf1f1ea, roughness: 0.62 }));
+  plate.position.set(0, groundClear + 0.30, -hl - 0.035);
+  bodyPivot.add(plate);
+  // roof antenna
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.26, 6), trimMat);
+  ant.position.set(-wid * 0.26, hgt + 0.11, cabinZ - 0.3);
+  bodyPivot.add(ant);
+  // full interior visible through the glass: seats, dashboard, steering wheel, center console
+  for (const sx of [-1, 1]) {
+    const seatB = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.21, 0.10, 0.46), intMat);
+    seatB.position.set(sx * wid * 0.17, winY - 0.20, cabinZ + 0.16);
+    bodyPivot.add(seatB);
+    const seatBk = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.21, 0.42, 0.09), intMat);
+    seatBk.position.set(sx * wid * 0.17, winY + 0.04, cabinZ + 0.40);
+    bodyPivot.add(seatBk);
+    const headRest = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.14, 0.09, 0.08), intMat);
+    headRest.position.set(sx * wid * 0.17, winY + 0.28, cabinZ + 0.40);
+    bodyPivot.add(headRest);
+  }
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.78, 0.13, 0.22), intMat);
+  dash.position.set(0, winY - 0.04, cabinZ + winL * 0.5 - 0.20);
+  bodyPivot.add(dash);
+  const console1 = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.14, 0.16, 0.5), intTrim);
+  console1.position.set(0, winY - 0.18, cabinZ + 0.15);
+  bodyPivot.add(console1);
+  const swheel = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.02, 6, 16), intTrim);
+  swheel.position.set(-wid * 0.17, winY + 0.03, cabinZ + winL * 0.5 - 0.38);
+  swheel.rotation.x = 1.15;
+  bodyPivot.add(swheel);
 
   // Real dynamic headlight beam (SpotLight activated at dusk/night or manually with [L])
   let headSpot = null;

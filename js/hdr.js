@@ -39,6 +39,8 @@ void main(){
   c *= uExposure;
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l), c, uSat);
+  c = clamp(c, 0.0, 4.0);
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.18); /* filmic contrast S-curve */
   c = aces(c);
   c = pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
   gl_FragColor = vec4(c, 1.0);
@@ -56,15 +58,16 @@ export function createSkyEnvironment(renderer) {
       varying vec3 vDir;
       void main(){
         float h = clamp(vDir.y * 0.5 + 0.5, 0.0, 1.0);
-        vec3 ground  = vec3(0.14, 0.115, 0.09);
-        vec3 horizon = vec3(0.95, 0.72, 0.52);
-        vec3 zenith  = vec3(0.24, 0.42, 0.78);
+        vec3 ground  = vec3(0.16, 0.13, 0.10);
+        vec3 horizon = vec3(1.0, 0.75, 0.5);
+        vec3 zenith  = vec3(0.25, 0.44, 0.82);
         vec3 col = mix(ground, horizon, smoothstep(0.44, 0.505, h));
         col = mix(col, zenith, smoothstep(0.505, 0.94, h));
         vec3 sunDir = normalize(vec3(0.45, 0.55, 0.35));
         float mu = max(dot(vDir, sunDir), 0.0);
-        col += vec3(1.0, 0.82, 0.6) * pow(mu, 8.0) * 1.6;
-        col += vec3(1.0, 0.9, 0.75) * pow(mu, 200.0) * 16.0;
+        col += vec3(1.0, 0.82, 0.6) * pow(mu, 8.0) * 2.2;
+        col += vec3(1.0, 0.9, 0.75) * pow(mu, 200.0) * 26.0;
+        col += vec3(1.0, 0.86, 0.7) * pow(mu, 900.0) * 40.0; /* blazing HDR sun core */
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -88,7 +91,7 @@ export function createHDRComposer(renderer, scene, camera, softwareGL) {
 
   const brightMat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: BRIGHT_FRAG, depthTest: false, depthWrite: false,
-    uniforms: { tDiffuse: { value: null }, uThreshold: { value: 1.0 }, uKnee: { value: 0.6 } },
+    uniforms: { tDiffuse: { value: null }, uThreshold: { value: 0.85 }, uKnee: { value: 0.5 } },
   });
   const blurMat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: BLUR_FRAG, depthTest: false, depthWrite: false,
@@ -98,7 +101,7 @@ export function createHDRComposer(renderer, scene, camera, softwareGL) {
     vertexShader: VERT, fragmentShader: COMP_FRAG, depthTest: false, depthWrite: false,
     uniforms: {
       tScene: { value: null }, tBloom: { value: null },
-      uBloom: { value: 0.55 }, uExposure: { value: 1.12 }, uVignette: { value: 0.28 }, uSat: { value: 1.07 },
+      uBloom: { value: 0.82 }, uExposure: { value: 1.26 }, uVignette: { value: 0.24 }, uSat: { value: 1.12 },
     },
   });
 
@@ -129,7 +132,7 @@ export function createHDRComposer(renderer, scene, camera, softwareGL) {
     renderer.render(scene, camera);
     brightMat.uniforms.tDiffuse.value = rtScene.texture;
     fsPass(brightMat, rtBloomA);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       blurMat.uniforms.tDiffuse.value = rtBloomA.texture;
       blurMat.uniforms.uTexel.value.set(1 / rtBloomA.width, 0);
       fsPass(blurMat, rtBloomB);

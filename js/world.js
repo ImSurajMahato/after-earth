@@ -292,23 +292,28 @@ export function buildWorld(scene, texBank, renderer) {
       float wave(vec2 p, float t){
         return sin(p.x*0.35 + t*1.7)*0.3 + sin(p.y*0.42 - t*1.3)*0.25 + sin((p.x+p.y)*0.28 + t*2.1)*0.2 + cos((p.x-p.y*1.4)*0.65 - t*1.5)*0.15;
       }
+      float wave2(vec2 p, float t){
+        return sin(p.x*1.7 + t*2.6)*0.10 + cos(p.y*1.9 - t*2.2)*0.09 + sin((p.x*0.8 + p.y*1.3)*1.4 + t*3.1)*0.07 + cos((p.x*1.2 - p.y*0.9)*2.1 - t*2.8)*0.06;
+      }
       void main() {
         vec2 uv = vWPos.xz;
         float e = 0.35;
-        float h0 = wave(uv, uTime);
-        float hx = wave(uv + vec2(e, 0.0), uTime);
-        float hz = wave(uv + vec2(0.0, e), uTime);
-        vec3 N = normalize(vec3((h0 - hx)*0.55, 1.0, (h0 - hz)*0.55));
+        float h0 = wave(uv, uTime) + wave2(uv, uTime);
+        float hx = wave(uv + vec2(e, 0.0), uTime) + wave2(uv + vec2(e, 0.0), uTime);
+        float hz = wave(uv + vec2(0.0, e), uTime) + wave2(uv + vec2(0.0, e), uTime);
+        vec3 N = normalize(vec3((h0 - hx)*0.65, 1.0, (h0 - hz)*0.65));
         vec3 V = normalize(cameraPosition - vWPos);
-        float fres = pow(1.0 - max(dot(N, V), 0.0), 3.4);
+        float NdV = max(dot(N, V), 0.0);
+        float fres = 0.03 + 0.97 * pow(1.0 - NdV, 4.0);
 
-        vec3 col = mix(uDeepCol, uShalCol, clamp(0.45 + h0 * 0.4, 0.0, 1.0));
-        col = mix(col, uSkyColor * 0.85, fres * (0.72 - uEmissive * 0.55));
+        vec3 col = mix(uDeepCol, uShalCol, clamp(0.45 + h0 * 0.38, 0.0, 1.0));
+        col = mix(col, uSkyColor * 0.9, fres * (0.78 - uEmissive * 0.55));
         col += uShalCol * uEmissive * (0.55 + h0 * 0.35);
 
         vec3 H = normalize(normalize(uSunDir) + V);
-        float spec = pow(max(dot(N, H), 0.0), 140.0);
-        col += uSunColor * spec * (1.4 - uEmissive);
+        float spec = pow(max(dot(N, H), 0.0), 260.0);
+        float spec2 = pow(max(dot(N, H), 0.0), 64.0) * 0.30;
+        col += uSunColor * (spec * 2.1 + spec2) * (1.4 - uEmissive);
 
         float foam = smoothstep(0.62, 0.88, h0 + sin(uv.x*0.18 + uv.y*0.12 - uTime*0.8)*0.22);
         col = mix(col, mix(vec3(0.84, 0.94, 0.96), vec3(1.0, 0.85, 0.35), uEmissive), foam * 0.38);
@@ -317,7 +322,7 @@ export function buildWorld(scene, texBank, renderer) {
         float fAmt = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
         col = mix(col, uFogColor, clamp(fAmt, 0.0, 1.0));
 
-        gl_FragColor = vec4(col, uEmissive > 0.3 ? 0.98 : 0.90);
+        gl_FragColor = vec4(col, uEmissive > 0.3 ? 0.98 : 0.93);
       }
     `,
   });
