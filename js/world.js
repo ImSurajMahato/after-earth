@@ -128,7 +128,7 @@ export function buildWorld(scene, texBank, renderer) {
 
   /* Massive realistic cratered 3D Moon sphere (Screenshot 1 iconic landmark!) */
   const moonGroup = new THREE.Group();
-  const moonMat = new THREE.MeshStandardMaterial({
+  const moonMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     map: texBank.moon.map,
     normalMap: texBank.moon.normalMap,
     normalScale: new THREE.Vector2(1.4, 1.4),
@@ -158,7 +158,7 @@ export function buildWorld(scene, texBank, renderer) {
 
   const sun = new THREE.DirectionalLight(0xffcf94, 2.35);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   {
     const sc = sun.shadow.camera;
     sc.left = -165; sc.right = 165; sc.top = 165; sc.bottom = -165;
@@ -242,7 +242,7 @@ export function buildWorld(scene, texBank, renderer) {
     terrainGeoRef = g;
     paintTerrainColors({ low: 0xc5d2a8, mid: 0x8fa87e, rock: 0x8f8c88, sand: 0xbdb199, snow: 0xf6f9fc });
 
-    const terrainMat = new THREE.MeshStandardMaterial({
+    const terrainMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
       vertexColors: true,
       map: terrainGrassMaps.map,
       normalMap: terrainGrassMaps.nrm,
@@ -334,7 +334,7 @@ export function buildWorld(scene, texBank, renderer) {
     const h = wf.topY - wf.botY;
     const t = wfTexBase.clone(); t.needsUpdate = true;
     t.repeat.set(Math.max(1, wf.width / 16), 2);
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
       map: t,
       transparent: true,
       opacity: 0.82,
@@ -391,7 +391,7 @@ export function buildWorld(scene, texBank, renderer) {
   }
 
   /* ---------------- 6. City District Deck & Cliff Overlook Rock Ledges ---------------- */
-  const asphaltMat = new THREE.MeshStandardMaterial({
+  const asphaltMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     map: texBank.cloneTiled(texBank.asphalt.map, 4, 24),
     normalMap: texBank.cloneTiled(texBank.asphalt.normalMap, 4, 24),
     normalScale: new THREE.Vector2(1.0, 1.0),
@@ -402,7 +402,7 @@ export function buildWorld(scene, texBank, renderer) {
   world.wetAsphaltMat = asphaltMat;
   wettableMats.push({ mat: asphaltMat, dryR: 0.88, wetR: 0.14, dryM: 0.08, wetM: 0.38 });
 
-  const concreteMat = new THREE.MeshStandardMaterial({
+  const concreteMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     map: texBank.cloneTiled(texBank.concrete.map, 6, 6),
     normalMap: texBank.cloneTiled(texBank.concrete.normalMap, 6, 6),
     normalScale: new THREE.Vector2(0.8, 0.8),
@@ -412,7 +412,7 @@ export function buildWorld(scene, texBank, renderer) {
   });
   wettableMats.push({ mat: concreteMat, dryR: 0.78, wetR: 0.32, dryM: 0.06, wetM: 0.18 });
 
-  const rockMat = new THREE.MeshStandardMaterial({
+  const rockMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     map: texBank.cloneTiled(texBank.rock.map, 2, 2),
     normalMap: texBank.cloneTiled(texBank.rock.normalMap, 2, 2),
     normalScale: new THREE.Vector2(0.95, 0.95),
@@ -500,7 +500,7 @@ export function buildWorld(scene, texBank, renderer) {
 
   /* ---------------- 7. Roads, Sidewalks, Arch Bridges & Traffic Signals ---------------- */
   const laneMarkMat = new THREE.MeshBasicMaterial({ color: 0xe6e8e0, transparent: true, opacity: 0.72 });
-  const steelMat = new THREE.MeshStandardMaterial({
+  const steelMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     color: 0x3f4854, roughness: 0.36, metalness: 0.78, normalMap: texBank.brushedMetalNrm,
   });
   const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xe6b84c, transparent: true, opacity: 0.76 });
@@ -639,7 +639,7 @@ export function buildWorld(scene, texBank, renderer) {
       const arm = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 0.18), steelMat);
       arm.position.set(1.5, 2.8, 0);
       pole.add(arm);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.12, 0.36), new THREE.MeshStandardMaterial({ color: 0x161b22, roughness: 0.45 }));
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.12, 0.36), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x161b22, roughness: 0.45 }));
       box.position.set(2.4, 2.45, 0);
       pole.add(box);
       const matR = new THREE.MeshBasicMaterial({ color: 0xff2f45 });
@@ -684,7 +684,7 @@ export function buildWorld(scene, texBank, renderer) {
 
   /* ---------------- 8. Modern Realistic City Architecture ---------------- */
   function makeGlassMat(rx, ry, tint = 0xaec8e6) {
-    const m = new THREE.MeshStandardMaterial({
+    const m = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
       color: tint,
       map: texBank.cloneTiled(texBank.glass.map, rx, ry),
       normalMap: texBank.cloneTiled(texBank.glass.normalMap, rx, ry),
@@ -810,7 +810,7 @@ export function buildWorld(scene, texBank, renderer) {
       const bayLight = new THREE.PointLight(0xffcf88, 2.2, 26);
       bayLight.position.set(0, b.h - 1.2, 1.5); g.add(bayLight);
       // Yellow safety bollards
-      const bolMat = new THREE.MeshStandardMaterial({ color: 0xe8b93a, roughness: 0.4, metalness: 0.3 });
+      const bolMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0xe8b93a, roughness: 0.4, metalness: 0.3 });
       for (const bx of [-b.w * 0.5 + 1.2, b.w * 0.5 - 1.2]) {
         const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 1.1, 8), bolMat);
         bol.position.set(bx, 0.55, b.d * 0.5 + 0.6); g.add(bol);
@@ -832,7 +832,7 @@ export function buildWorld(scene, texBank, renderer) {
         col.position.set(px, 3.0, 2.0); col.castShadow = true; g.add(col);
       }
       for (const px of [-3.5, 3.5]) {
-        const pump = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.75), new THREE.MeshStandardMaterial({ color: 0x262e38, roughness: 0.35, metalness: 0.55 }));
+        const pump = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.75), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x262e38, roughness: 0.35, metalness: 0.55 }));
         pump.position.set(px, 1.1, 2.0); g.add(pump);
         colliders.push({ x: b.x + px, z: b.z + 2.0, hw: 0.9, hd: 0.7 });
       }
@@ -841,7 +841,7 @@ export function buildWorld(scene, texBank, renderer) {
       addSignBoard(g, 'HELIOS FUEL', 'AUTO-CHARGE & BOOST', '#38d0ff', 9.5, 2.2, 0, 6.6, b.d * 0.36 + 2.15);
       colliders.push({ x: b.x, z: b.z - 5.2, hw: 5.8, hd: 2.8 });
     } else if (b.kind === 'clinic') {
-      const clinicMat = new THREE.MeshStandardMaterial({
+      const clinicMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
         map: texBank.cloneTiled(texBank.concrete.map, 4, 2),
         normalMap: texBank.cloneTiled(texBank.concrete.normalMap, 4, 2),
         color: 0xeef3f8, roughness: 0.52, metalness: 0.08,
@@ -860,10 +860,10 @@ export function buildWorld(scene, texBank, renderer) {
       const gm = makeGlassMat(3, 1, 0xffe4bc);
       const base = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), gm);
       base.position.y = b.h * 0.5; base.castShadow = true; g.add(base);
-      const awn = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.6, 0.35, 3.6), new THREE.MeshStandardMaterial({ color: 0x3b2c24, roughness: 0.78 }));
+      const awn = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.6, 0.35, 3.6), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x3b2c24, roughness: 0.78 }));
       awn.position.set(0, 3.3, b.d * 0.5 + 1.6); awn.rotation.x = 0.14; g.add(awn);
       // Outdoor patio tables + umbrellas
-      const umbMat = new THREE.MeshStandardMaterial({ color: 0xc8b99e, roughness: 0.85, side: THREE.DoubleSide });
+      const umbMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0xc8b99e, roughness: 0.85, side: THREE.DoubleSide });
       for (const tx of [-4.5, 0, 4.5]) {
         const tbl = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.08, 12), concreteMat);
         tbl.position.set(tx, 0.85, b.d * 0.5 + 3.8); g.add(tbl);
@@ -912,7 +912,7 @@ export function buildWorld(scene, texBank, renderer) {
     citGroup.add(tier1);
 
     // Interior lobby floor & walls so you can ACTUALLY walk inside!
-    const lobbyFloor = new THREE.Mesh(new THREE.CircleGeometry(28, 36), new THREE.MeshStandardMaterial({ color: 0x1a2634, roughness: 0.2, metalness: 0.45 }));
+    const lobbyFloor = new THREE.Mesh(new THREE.CircleGeometry(28, 36), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x1a2634, roughness: 0.2, metalness: 0.45 }));
     lobbyFloor.rotation.x = -Math.PI / 2; lobbyFloor.position.y = 0.08; lobbyFloor.receiveShadow = true;
     citGroup.add(lobbyFloor);
 
@@ -923,7 +923,7 @@ export function buildWorld(scene, texBank, renderer) {
     midRing.rotation.x = Math.PI / 2; midRing.position.y = 14.5; citGroup.add(midRing);
 
     // Animated sliding glass lobby doors (South side facing z=+29 local)
-    const doorMat = new THREE.MeshStandardMaterial({ color: 0x66c4ff, transparent: true, opacity: 0.55, roughness: 0.1, metalness: 0.7 });
+    const doorMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x66c4ff, transparent: true, opacity: 0.55, roughness: 0.1, metalness: 0.7 });
     doorL = new THREE.Mesh(new THREE.BoxGeometry(6.8, 7.2, 0.35), doorMat);
     doorL.position.set(-3.4, 3.6, 28.6);
     doorR = new THREE.Mesh(new THREE.BoxGeometry(6.8, 7.2, 0.35), doorMat);
@@ -945,7 +945,7 @@ export function buildWorld(scene, texBank, renderer) {
     citGroup.add(holoCore);
 
     // Soaring Central Spire with sleek curved flying buttresses (matches Screenshot 1 skyline!)
-    const spireMat = new THREE.MeshStandardMaterial({ color: 0x3b495c, roughness: 0.28, metalness: 0.82, normalMap: texBank.brushedMetalNrm });
+    const spireMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x3b495c, roughness: 0.28, metalness: 0.82, normalMap: texBank.brushedMetalNrm });
     const spire = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 7.6, 104, 16), spireMat);
     spire.position.y = 66; spire.castShadow = true; citGroup.add(spire);
     // Glowing horizontal orbital accent rings along spire & deck
@@ -994,7 +994,7 @@ export function buildWorld(scene, texBank, renderer) {
     const sy = Math.max(WATER_Y + 2, (sc.x < -100 ? 7.6 : CITY_Y)) + 1.5;
     const grp = new THREE.Group();
     grp.position.set(sc.x, sy, sc.z);
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), new THREE.MeshStandardMaterial({ color: 0x52f2ff, emissive: 0x1aa8ff, emissiveIntensity: 1.5, roughness: 0.1, metalness: 0.6 }));
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.65, 0), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x52f2ff, emissive: 0x1aa8ff, emissiveIntensity: 1.5, roughness: 0.1, metalness: 0.6 }));
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBank.glowTex('rgba(80,240,255,1)', 64), transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
     gl.scale.set(4.5, 4.5, 1);
     grp.add(gem, gl);
@@ -1003,7 +1003,7 @@ export function buildWorld(scene, texBank, renderer) {
   }
 
   /* ---------------- 10. Realistic Alpha-Card Pine Forests & Crimson Cliff Flora ---------------- */
-  const pineMat = new THREE.MeshStandardMaterial({
+  const pineMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     color: 0x90be86,
     map: texBank.pineCard,
     alphaTest: 0.34,
@@ -1011,13 +1011,13 @@ export function buildWorld(scene, texBank, renderer) {
     roughness: 0.88,
     metalness: 0.0,
   });
-  const barkMat = new THREE.MeshStandardMaterial({
+  const barkMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     map: texBank.bark.map,
     normalMap: texBank.bark.normalMap,
     normalScale: new THREE.Vector2(1.2, 1.2),
     roughness: 0.94,
   });
-  const crimsonMat = new THREE.MeshStandardMaterial({
+  const crimsonMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     color: 0xc22838,
     map: texBank.crimsonCard,
     alphaTest: 0.36,

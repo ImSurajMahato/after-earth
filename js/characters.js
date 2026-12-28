@@ -49,16 +49,16 @@ export function makeHeroRig(texBank, opts = {}) {
   const armorNrm = cfg.isCivilian ? fabricNrm : (texBank.carbonArmorNrm || texBank.brushedMetalNrm);
   const metalNrm = texBank.brushedMetalNrm;
 
-  const matJacket = new THREE.MeshStandardMaterial({ color: cfg.jacket, roughness: 0.56, metalness: 0.14, normalMap: fabricNrm, normalScale: new THREE.Vector2(0.85, 0.85) });
-  const matPants  = new THREE.MeshStandardMaterial({ color: cfg.pants,  roughness: 0.62, metalness: 0.12, normalMap: fabricNrm, normalScale: new THREE.Vector2(0.7, 0.7) });
-  const matArmor  = new THREE.MeshStandardMaterial({ color: cfg.armor,  roughness: 0.34, metalness: 0.58, normalMap: armorNrm,  normalScale: new THREE.Vector2(0.75, 0.75) });
-  const matStrap  = new THREE.MeshStandardMaterial({ color: 0x222936, roughness: 0.54, metalness: 0.20 });
-  const matBoot   = new THREE.MeshStandardMaterial({ color: 0x252e3c, roughness: 0.44, metalness: 0.26 });
+  const matJacket = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.jacket, roughness: 0.56, metalness: 0.14, normalMap: fabricNrm, normalScale: new THREE.Vector2(0.85, 0.85) });
+  const matPants  = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.pants,  roughness: 0.62, metalness: 0.12, normalMap: fabricNrm, normalScale: new THREE.Vector2(0.7, 0.7) });
+  const matArmor  = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.armor,  roughness: 0.34, metalness: 0.58, normalMap: armorNrm,  normalScale: new THREE.Vector2(0.75, 0.75) });
+  const matStrap  = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x222936, roughness: 0.54, metalness: 0.20 });
+  const matBoot   = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x252e3c, roughness: 0.44, metalness: 0.26 });
   const matAccent = new THREE.MeshBasicMaterial({ color: cfg.accent });
-  const matSkin   = new THREE.MeshStandardMaterial({ color: cfg.skin, roughness: 0.52, metalness: 0.02 });
-  const matHair   = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.66, metalness: 0.08 });
+  const matSkin   = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.skin, roughness: 0.52, metalness: 0.02 });
+  const matHair   = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: cfg.hair, roughness: 0.66, metalness: 0.08 });
   const capeTex   = cfg.isCivilian ? null : texBank.makeCapeTexture(cfg.cape, '#' + Number(cfg.accent).toString(16).padStart(6, '0'));
-  const matCape   = new THREE.MeshStandardMaterial({
+  const matCape   = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     color: cfg.isCivilian ? cfg.cape : 0xffffff, map: capeTex,
     roughness: 0.74, metalness: 0.12, side: THREE.DoubleSide,
   });
@@ -288,7 +288,7 @@ export function makeHeroRig(texBank, opts = {}) {
   torsoG.add(headG);
 
   const faceTex = texBank.makeFaceTexture(cfg.skin, cfg.hair, cfg.beard, cfg.faceStyle, cfg.decay);
-  const headMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.48, metalness: 0.02 });
+  const headMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, map: faceTex, roughness: 0.48, metalness: 0.02 });
   const skullGeo = new THREE.SphereGeometry(0.108, 28, 22);
   skullGeo.rotateY(-Math.PI / 2);
   const hp = skullGeo.attributes.position;
@@ -386,7 +386,7 @@ export function makeHeroRig(texBank, opts = {}) {
   {
     const shell = new THREE.Mesh(new THREE.SphereGeometry(0.138, 18, 14), matArmor);
     shell.scale.set(0.96, 1.10, 1.06); shell.position.set(0, 0.012, 0.006); maskElite.add(shell);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.048, 0.055), new THREE.MeshStandardMaterial({ color: 0x091626, roughness: 0.08, metalness: 0.96, emissive: cfg.accent, emissiveIntensity: 0.42 }));
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.048, 0.055), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x091626, roughness: 0.08, metalness: 0.96, emissive: cfg.accent, emissiveIntensity: 0.42 }));
     visor.position.set(0, 0.018, 0.125); maskElite.add(visor);
     const eyeSlit = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.012, 0.012), matAccent);
     eyeSlit.position.set(0, 0.018, 0.155); maskElite.add(eyeSlit);
@@ -467,8 +467,8 @@ export function makeHeroRig(texBank, opts = {}) {
   let gunBarrel = null;
   let muzzleTip = null;
   if (!cfg.isCivilian) {
-    const gunMetal = new THREE.MeshStandardMaterial({ color: 0x262c36, roughness: 0.28, metalness: 0.88, normalMap: metalNrm });
-    const gunTrim  = new THREE.MeshStandardMaterial({ color: 0x5c6c82, roughness: 0.24, metalness: 0.92 });
+    const gunMetal = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x262c36, roughness: 0.28, metalness: 0.88, normalMap: metalNrm });
+    const gunTrim  = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x5c6c82, roughness: 0.24, metalness: 0.92 });
     const rec = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.105, 0.46), gunMetal); rec.castShadow = true; rifle.add(rec);
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.072, 0.30), gunTrim); guard.position.set(0, 0.012, 0.30); rifle.add(guard);
     gunBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.38, 10), gunTrim);
@@ -510,7 +510,7 @@ export function makeHeroRig(texBank, opts = {}) {
   if (cfg.decay) {
     let lsd = 3 + (cfg.seed || 1) * 17;
     const lr = () => { lsd = (lsd * 16807) % 2147483647; return lsd / 2147483647; };
-    const lumpMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(cfg.skin).offsetHSL(0.03, 0.05, -0.16), roughness: 0.9 });
+    const lumpMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: new THREE.Color(cfg.skin).offsetHSL(0.03, 0.05, -0.16), roughness: 0.9 });
     const lumpCount = 4 + Math.floor(lr() * 3);
     for (let i = 0; i < lumpCount; i++) {
       const lump = new THREE.Mesh(new THREE.SphereGeometry(0.018 + lr() * 0.02, 7, 6), lumpMat);
@@ -519,14 +519,14 @@ export function makeHeroRig(texBank, opts = {}) {
       headG.add(lump);
     }
     for (let i = 0; i < 3; i++) {
-      const tear = new THREE.Mesh(new THREE.PlaneGeometry(0.05 + lr() * 0.05, 0.16 + lr() * 0.1), new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.95, side: THREE.DoubleSide }));
+      const tear = new THREE.Mesh(new THREE.PlaneGeometry(0.05 + lr() * 0.05, 0.16 + lr() * 0.1), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x14161a, roughness: 0.95, side: THREE.DoubleSide }));
       tear.position.set((lr() - 0.5) * 0.34, 0.08 + lr() * 0.3, (i % 2 === 0 ? 1 : -1) * 0.16);
       tear.rotation.set((lr() - 0.5) * 0.4, 0, (lr() - 0.5) * 0.5);
       torsoG.add(tear);
     }
     if (cfg.horns) {
       for (const side of [-1, 1]) {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 7), new THREE.MeshStandardMaterial({ color: 0x2a2126, roughness: 0.35, metalness: 0.4 }));
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 7), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x2a2126, roughness: 0.35, metalness: 0.4 }));
         horn.position.set(side * 0.095, 0.12, -0.02);
         horn.rotation.z = side * 0.85;
         headG.add(horn);
@@ -730,12 +730,12 @@ export function makeOM8(texBank) {
   const g = new THREE.Group();
   const shell = new THREE.Mesh(
     new THREE.SphereGeometry(0.16, 18, 14),
-    new THREE.MeshStandardMaterial({ color: 0x3b4858, roughness: 0.28, metalness: 0.85, normalMap: texBank.brushedMetalNrm })
+    new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x3b4858, roughness: 0.28, metalness: 0.85, normalMap: texBank.brushedMetalNrm })
   );
   g.add(shell);
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.22, 0.018, 8, 24),
-    new THREE.MeshStandardMaterial({ color: 0x202732, roughness: 0.3, metalness: 0.88 })
+    new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x202732, roughness: 0.3, metalness: 0.88 })
   );
   ring.rotation.x = Math.PI / 2; g.add(ring);
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.075, 16), new THREE.MeshBasicMaterial({ color: 0x3be0ff }));
@@ -749,7 +749,7 @@ export function makeOM8(texBank) {
 
 export function makeSentinel(texBank) {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x232933, roughness: 0.32, metalness: 0.85, normalMap: texBank.brushedMetalNrm });
+  const bodyMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x232933, roughness: 0.32, metalness: 0.85, normalMap: texBank.brushedMetalNrm });
   const hull = new THREE.Mesh(new THREE.SphereGeometry(0.58, 18, 12), bodyMat);
   hull.scale.set(1.05, 0.68, 1.25); hull.castShadow = true; g.add(hull);
   const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.74, 0.16, 12), bodyMat); g.add(collar);
@@ -812,7 +812,7 @@ export function makeCreature(texBank, species = 'stag') {
   const cols = {
     stag: 0x8b6848, wolf: 0xc2ccd6, stalker: 0xb8643c, cyber_hound: 0x263248, void_ray: 0x26e8d4,
   };
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     color: cols[species] || 0x8b6848, roughness: species === 'cyber_hound' ? 0.3 : 0.82,
     metalness: species === 'cyber_hound' ? 0.8 : 0.05,
     emissive: species === 'void_ray' ? 0x18a8a8 : 0x000000, emissiveIntensity: species === 'void_ray' ? 0.6 : 0,

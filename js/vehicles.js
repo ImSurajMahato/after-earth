@@ -32,14 +32,14 @@ export function createVehicleMesh(texBank, spec, custom = {}, withSpotLight = tr
   root.add(bodyPivot);
 
   const paintHex = custom.color ?? spec.color;
-  const paintMat = new THREE.MeshStandardMaterial({
+  const paintMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
     color: paintHex, roughness: 0.22, metalness: 0.72,
     normalMap: texBank.brushedMetalNrm, normalScale: new THREE.Vector2(0.18, 0.18),
   });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.55, metalness: 0.35 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x111a26, roughness: 0.06, metalness: 0.92, transparent: true, opacity: 0.78 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.88, metalness: 0.04, map: texBank.tireTex });
-  const rimMat = new THREE.MeshStandardMaterial({ color: custom.rimColor ?? 0xb8c0cc, roughness: 0.22, metalness: 0.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x16191f, roughness: 0.55, metalness: 0.35 });
+  const glassMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x111a26, roughness: 0.06, metalness: 0.92, transparent: true, opacity: 0.78 });
+  const tireMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x15171c, roughness: 0.88, metalness: 0.04, map: texBank.tireTex });
+  const rimMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: custom.rimColor ?? 0xb8c0cc, roughness: 0.22, metalness: 0.9 });
   const headMat = new THREE.MeshBasicMaterial({ color: custom.headlightColor ?? 0xfff5dc });
   const brakeMat = new THREE.MeshBasicMaterial({ color: 0x4a0c12 });
   const indLMat = new THREE.MeshBasicMaterial({ color: 0x3b2a08 });

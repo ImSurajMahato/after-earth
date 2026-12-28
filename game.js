@@ -25,6 +25,7 @@ import { createMapSystem } from './js/map.js';
 import { Sfx } from './js/audio.js';
 import { api } from './js/net.js';
 import { loadSettings, saveSettings, listSlots, saveSlot, loadSlot, latestSlotIndex, formatSlotTime } from './js/save.js';
+import { createHDRComposer, createSkyEnvironment } from './js/hdr.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,6 +56,10 @@ const world = buildWorld(scene, texBank, renderer);
 const cityAI = buildCityAI(scene, texBank);
 const mapSys = createMapSystem($('minimap'), $('fullMap'));
 
+/* HDR environment (image-based lighting) + HDR bloom/ACES composer */
+scene.environment = createSkyEnvironment(renderer);
+const hdr = createHDRComposer(renderer, scene, camera, isSoftwareGL);
+
 // Dedicated glowing 3D hangar turntable stage for Live 360° Character Customizer!
 const charStage = new THREE.Group();
 charStage.position.set(0, -140, 0);
@@ -63,7 +68,7 @@ charStage.position.set(0, -140, 0);
   bgTex.colorSpace = THREE.SRGBColorSpace;
   const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(18, 10.2), new THREE.MeshBasicMaterial({ map: bgTex, fog: false }));
   backdrop.position.set(0, 1.35, -5.2); charStage.add(backdrop);
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.28, 0.09, 48), new THREE.MeshStandardMaterial({ color: 0x26446b, roughness: 0.22, metalness: 0.45, transparent: true, opacity: 0.46 }));
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.28, 0.09, 48), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x26446b, roughness: 0.22, metalness: 0.45, transparent: true, opacity: 0.46 }));
   pad.position.y = -0.05; charStage.add(pad);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.028, 8, 48), new THREE.MeshBasicMaterial({ color: 0x38d8ff }));
   ring.rotation.x = Math.PI / 2; ring.position.y = 0.008; charStage.add(ring);
@@ -84,6 +89,8 @@ function applyQuality(tier) {
   renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = tier !== 'low';
   world.applyQuality(isSoftwareGL && (tier === 'ultra' || tier === 'high') ? 'medium' : tier);
+  hdr.resize(innerWidth, innerHeight);
+  hdr.setQuality(tier);
 }
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applyQuality(settings.quality); });
 applyQuality(settings.quality);
@@ -313,7 +320,7 @@ function startMission(idx, keepPos = false) {
   });
   if (m.crates) m.crates.forEach((cr) => {
     const y = terrainHeight(cr.x, cr.z) + 0.9, grp = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), new THREE.MeshStandardMaterial({ color: 0x22384c, emissive: 0x2fd4ff, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.7 }));
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x22384c, emissive: 0x2fd4ff, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.7 }));
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBank.glowTex('rgba(56,216,255,1)', 64), transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
     gl.scale.set(3.8, 3.8, 1); grp.add(box, gl); grp.position.set(cr.x, y, cr.z); scene.add(grp);
     crateMeshes.push({ x: cr.x, z: cr.z, y, mesh: grp, done: false });
@@ -381,7 +388,7 @@ function throwGrenade() {
   if ((player.inv.grenade || 0) <= 0 || inVehicle) { toast('No Frag Grenades! Buy in Store [B]', true); return; }
   player.inv.grenade--;
   const dir = new THREE.Vector3(); camera.getWorldDirection(dir).normalize();
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ color: 0x364438, emissive: 0xffaa33, emissiveIntensity: 0.7 }));
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x364438, emissive: 0xffaa33, emissiveIntensity: 0.7 }));
   mesh.position.copy(player.pos).add(new THREE.Vector3(0, 1.5, 0));
   scene.add(mesh);
   grenades.push({ mesh, v: dir.multiplyScalar(22).add(new THREE.Vector3(0, 7.5, 0)), t: 1.5 });
@@ -905,7 +912,7 @@ function togglePhotoMode(on) {
 $('pmFilter').onchange = () => { const v = $('pmFilter').value; $('photoFilterLayer').style.backdropFilter = v === 'none' ? '' : v; };
 $('pmDof').oninput = () => { const v = Number($('pmDof').value); $('vignette').style.backdropFilter = v > 0 ? `blur(${v * 0.4}px)` : ''; };
 $('pmSnap').onclick = () => {
-  renderer.render(scene, camera);
+  hdr.render();
   const url = canvas.toDataURL('image/png');
   const a = document.createElement('a'); a.href = url; a.download = `survivor-spark-${activeWorld.id}.png`; a.click();
   player.stats.photos++; unlockAch('photo_1'); toast('Screenshot downloaded!');
@@ -943,7 +950,7 @@ function openModal(id) {
     charTurntableHero.applyLook(heroLook);
     renderCharCat();
     updateCamera(0);
-    renderer.render(scene, camera);
+    hdr.render();
   }
   else if (id === 'modalStore') renderStore();
   else if (id === 'modalInv') renderInventory();
@@ -1419,7 +1426,7 @@ const clock = new THREE.Clock(); let autoSaveT = 0;
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05); const t = clock.elapsedTime;
-  if (openModalId === 'modalChar') { updateCamera(dt); renderer.render(scene, camera); return; }
+  if (openModalId === 'modalChar') { updateCamera(dt); hdr.render(); return; }
   if (!inGame || paused || openModalId) return;
   if (settings.timeMode === 'auto') timeT = (timeT + dt / 240) % 1;
   let wMode = settings.weatherMode;
@@ -1464,7 +1471,7 @@ function loop() {
     if (eb.mesh.position.distanceTo(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0))) < 1.35) { damagePlayer(eb.dmg || 9); scene.remove(eb.mesh); enemyBolts.splice(i, 1); continue; }
     if (eb.life <= 0) { scene.remove(eb.mesh); enemyBolts.splice(i, 1); }
   }
-  updateCamera(dt); renderer.render(scene, camera);
+  updateCamera(dt); hdr.render();
 }
 
 // Instant QA inspection hooks bypass loading/login cleanly!
@@ -1476,13 +1483,13 @@ if (qa) {
   if (qa === 'menu') { $('menu').style.display = 'flex'; qaFreeze = true; }
   else if (qa === 'login') { $('loginScreen').style.display = 'flex'; qaFreeze = true; }
   else if (qa === 'loading') { $('loadingScreen').style.display = 'flex'; $('loadBarFill').style.width = '72%'; $('loadStatus').textContent = 'Loading 10 biome worlds... 72%'; qaFreeze = true; }
-  else if (qa === 'char') { startSession(true); $('dialogue').style.display = 'none'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; openModal('modalChar'); updateCamera(0.1); renderer.render(scene, camera); }
+  else if (qa === 'char') { startSession(true); $('dialogue').style.display = 'none'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; openModal('modalChar'); updateCamera(0.1); hdr.render(); }
   else if (qa === 'store') { startSession(true); $('dialogue').style.display = 'none'; qaFreeze = true; openModal('modalStore'); }
   else if (qa === 'map_canyon') { startSession(true); travelToWorld('canyon', true); qaFreeze = true; openModal('modalMap'); }
   else if (qa === 'map_monsoon') { startSession(true); travelToWorld('monsoon', true); qaFreeze = true; openModal('modalMap'); }
-  else if (qa === 'canyon') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; travelToWorld('canyon', true); world.applyEnvironment(0.1, 1, player.pos, 0.54, 'sunny'); updateCamera(1); updateHUD(0.1); renderer.render(scene, camera); }
-  else if (qa === 'frostpeak') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; travelToWorld('frostpeak', true); world.applyEnvironment(0.1, 1, player.pos, 0.36, 'fog'); updateCamera(1); updateHUD(0.1); renderer.render(scene, camera); }
-  else if (qa === 'vista') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); renderer.render(scene, camera); }
+  else if (qa === 'canyon') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; travelToWorld('canyon', true); world.applyEnvironment(0.1, 1, player.pos, 0.54, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
+  else if (qa === 'frostpeak') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; travelToWorld('frostpeak', true); world.applyEnvironment(0.1, 1, player.pos, 0.36, 'fog'); updateCamera(1); updateHUD(0.1); hdr.render(); }
+  else if (qa === 'vista') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
 } else {
   startLoadingSequence();
 }
