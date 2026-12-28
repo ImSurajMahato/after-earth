@@ -2,6 +2,7 @@
    4 Hairstyles, 4 Face/Beard Styles, Cyber Half-Mask / Elite Helmet, Backpacks, Energy Wings,
    7 Weapon Visuals, Aim Pitch Tracking, Climb/Dodge/Sprint Animations & Creature Ecosystem */
 import * as THREE from '../lib/three.module.js';
+import { CHAR_HIFI } from './charhifi.js';
 
 export const HERO_PRESETS = {
   kael: {
@@ -33,6 +34,21 @@ export const HERO_PRESETS = {
     perk: { speed: 1.14, maxHp: 105, dmg: 1.08 },
   },
 };
+
+const __hifiCache = {};
+function hifiGeo(name) {
+  const d = CHAR_HIFI && CHAR_HIFI[name];
+  if (!d) return null;
+  let g = __hifiCache[name];
+  if (g) return g;
+  g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+  g.setIndex(d.i);
+  g.computeBoundingSphere();
+  __hifiCache[name] = g;
+  return g;
+}
 
 export function makeHeroRig(texBank, opts = {}) {
   const cfg = Object.assign({
@@ -78,8 +94,10 @@ export function makeHeroRig(texBank, opts = {}) {
       new THREE.Vector2(0.095, -0.08),
       new THREE.Vector2(0.088, 0.03),
     ];
-    const thigh = new THREE.Mesh(new THREE.LatheGeometry(tPts, 16), matPants);
-    thigh.scale.set(0.96, 1, 1.08); thigh.castShadow = true; hip.add(thigh);
+    const thighGeo = hifiGeo('thigh');
+    const thigh = new THREE.Mesh(thighGeo || new THREE.LatheGeometry(tPts, 16), matPants);
+    if (!thighGeo) thigh.scale.set(0.96, 1, 1.08);
+    thigh.castShadow = true; hip.add(thigh);
 
     if (!cfg.isCivilian) {
       // Sculpted carbon thigh plate + leg harness straps
@@ -114,7 +132,8 @@ export function makeHeroRig(texBank, opts = {}) {
       new THREE.Vector2(0.072, -0.04),
       new THREE.Vector2(0.062, 0.02),
     ];
-    const shin = new THREE.Mesh(new THREE.LatheGeometry(sPts, 16), matPants);
+    const shinGeo = hifiGeo('shin');
+    const shin = new THREE.Mesh(shinGeo || new THREE.LatheGeometry(sPts, 16), matPants);
     shin.castShadow = true; knee.add(shin);
 
     if (!cfg.isCivilian) {
@@ -143,8 +162,10 @@ export function makeHeroRig(texBank, opts = {}) {
   const legR = makeLeg(1);
 
   /* ---- Sculpted Pelvis & V-Taper Armored Torso ---- */
-  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.152, 0.15, 16), matPants);
-  pelvis.scale.set(1.14, 1, 0.80); pelvis.position.y = 0.96; pelvis.castShadow = true; body.add(pelvis);
+  const pelvisGeo = hifiGeo('pelvis');
+  const pelvis = new THREE.Mesh(pelvisGeo || new THREE.CylinderGeometry(0.165, 0.152, 0.15, 16), matPants);
+  if (!pelvisGeo) pelvis.scale.set(1.14, 1, 0.80);
+  pelvis.position.y = 0.96; pelvis.castShadow = true; body.add(pelvis);
 
   const torsoG = new THREE.Group();
   torsoG.position.y = 1.01;
@@ -158,8 +179,10 @@ export function makeHeroRig(texBank, opts = {}) {
     new THREE.Vector2(0.186, 0.48),
     new THREE.Vector2(0.078, 0.52),
   ];
-  const torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(torsoPts, 20), matJacket);
-  torsoMesh.scale.set(1.16, 1.0, 0.74); torsoMesh.castShadow = true; torsoMesh.receiveShadow = true;
+  const torsoGeo = hifiGeo('torso');
+  const torsoMesh = new THREE.Mesh(torsoGeo || new THREE.LatheGeometry(torsoPts, 20), matJacket);
+  if (!torsoGeo) torsoMesh.scale.set(1.16, 1.0, 0.74);
+  torsoMesh.castShadow = true; torsoMesh.receiveShadow = true;
   torsoG.add(torsoMesh);
 
   if (!cfg.isCivilian) {
@@ -306,8 +329,16 @@ export function makeHeroRig(texBank, opts = {}) {
   const skull = new THREE.Mesh(skullGeo, headMat);
   skull.castShadow = true; headG.add(skull);
 
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.048, 8), matSkin);
-  nose.rotation.x = Math.PI * 0.48; nose.position.set(0, -0.008, 0.110); headG.add(nose);
+  const noseGeo = hifiGeo('nose');
+  const nose = new THREE.Mesh(noseGeo || new THREE.ConeGeometry(0.016, 0.048, 8), matSkin);
+  if (noseGeo) nose.position.set(0, 0, 0);
+  else { nose.rotation.x = Math.PI * 0.48; nose.position.set(0, -0.008, 0.110); }
+  headG.add(nose);
+  const facialGeo = hifiGeo('facial');
+  if (facialGeo) {
+    const facial = new THREE.Mesh(facialGeo, matSkin);
+    facial.castShadow = true; headG.add(facial);
+  }
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), matSkin);
     ear.scale.set(0.45, 1.0, 0.72); ear.position.set(side * 0.100, -0.004, -0.008); headG.add(ear);
@@ -416,15 +447,17 @@ export function makeHeroRig(texBank, opts = {}) {
       trim.position.set(side * 0.048, 0.046, 0.0); trim.rotation.z = -side * 0.44; sh.add(trim);
     }
 
-    const up = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.052, 0.295, 14), matJacket);
-    up.position.y = -0.145; up.castShadow = true; sh.add(up);
+    const upGeo = hifiGeo('uparm');
+    const up = new THREE.Mesh(upGeo || new THREE.CylinderGeometry(0.060, 0.052, 0.295, 14), matJacket);
+    up.position.y = upGeo ? 0 : -0.145; up.castShadow = true; sh.add(up);
 
     const el = new THREE.Group();
     el.position.set(0, -0.29, 0);
     sh.add(el);
 
-    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.049, 0.041, 0.265, 14), cfg.isCivilian ? matJacket : matArmor);
-    fore.position.y = -0.132; fore.castShadow = true; el.add(fore);
+    const foreGeo = hifiGeo('foream');
+    const fore = new THREE.Mesh(foreGeo || new THREE.CylinderGeometry(0.049, 0.041, 0.265, 14), cfg.isCivilian ? matJacket : matArmor);
+    fore.position.y = foreGeo ? 0 : -0.132; fore.castShadow = true; el.add(fore);
 
     if (!cfg.isCivilian) {
       const bracerGlow = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.14, 0.014), matAccent);
