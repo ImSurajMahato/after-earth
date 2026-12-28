@@ -27,6 +27,7 @@ export function makeHeroRig(texBank, opts = {}) {
   const cfg = Object.assign({
     jacket: 0x2c333d, pants: 0x282f38, armor: 0x626c7a, accent: 0x38dcff,
     skin: '#d9a88a', hair: '#1d1714', cape: 0x303640, capeOn: true, beard: true,
+    decay: false,
     isCivilian: false,
   }, opts);
 
@@ -41,6 +42,7 @@ export function makeHeroRig(texBank, opts = {}) {
   const matBoot   = new THREE.MeshStandardMaterial({ color: 0x1a1d24, roughness: 0.48, metalness: 0.26 });
   const matAccent = new THREE.MeshBasicMaterial({ color: cfg.accent });
   const matSkin   = new THREE.MeshStandardMaterial({ color: cfg.skin, roughness: 0.54, metalness: 0.02 });
+  if (cfg.decay) { matSkin.roughness = 0.85; matSkin.color.offsetHSL(0.02, -0.05, -0.03); }
   const matHair   = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.72, metalness: 0.08 });
   const matCape   = new THREE.MeshStandardMaterial({ color: cfg.cape, roughness: 0.76, metalness: 0.08, side: THREE.DoubleSide, normalMap: fabricNrm, normalScale: new THREE.Vector2(0.55, 0.55) });
 
@@ -192,7 +194,7 @@ export function makeHeroRig(texBank, opts = {}) {
   headG.position.set(0, 0.655, 0.012);
   torsoG.add(headG);
 
-  const faceTex = texBank.makeFaceTexture(cfg.skin, cfg.hair, cfg.beard);
+  const faceTex = texBank.makeFaceTexture(cfg.skin, cfg.hair, cfg.beard, cfg.decay);
   const headMat = new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.52, metalness: 0.02 });
   // Rotate sphere -PI/2 so U=0.5 (the painted face) points cleanly along +Z!
   const skullGeo = new THREE.SphereGeometry(0.106, 24, 20);
@@ -270,8 +272,21 @@ export function makeHeroRig(texBank, opts = {}) {
       // Tactical forearm sleeve cuff & wrist telemetry unit on left arm (Screenshot 2!)
       const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.045, 0.08, 10), matJacket);
       cuff.position.y = -0.02; el.add(cuff);
-      const glove = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.088, 0.068), matBoot);
-      glove.position.set(0, -0.265, 0.004); el.add(glove);
+      // Sculpted tactical glove with individual fingers + thumb
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.075, 0.052), matBoot);
+      palm.position.set(0, -0.258, 0.002); palm.castShadow = true; el.add(palm);
+      const knuckleRow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.048), matStrap);
+      knuckleRow.position.set(0, -0.292, 0.002); el.add(knuckleRow);
+      for (let fi = 0; fi < 4; fi++) {
+        const fg = new THREE.Mesh(new THREE.BoxGeometry(0.0115, 0.06, 0.0125), matBoot);
+        fg.position.set(-0.021 + fi * 0.014, -0.326, 0.004);
+        fg.rotation.x = fi === 0 ? 0.22 : fi === 3 ? -0.16 : 0.05;
+        el.add(fg);
+      }
+      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.013, 0.05, 0.013), matBoot);
+      thumb.position.set(-side * 0.031, -0.283, 0.022);
+      thumb.rotation.z = side * 0.55; thumb.rotation.x = 0.3;
+      el.add(thumb);
       if (side === -1) {
         const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.06, 0.068), matArmor);
         wrist.position.set(0, -0.20, 0); el.add(wrist);
@@ -344,12 +359,12 @@ export function makeHeroRig(texBank, opts = {}) {
     if (look.accent !== undefined) matAccent.color.setHex(look.accent);
     if (look.cape !== undefined) matCape.color.setHex(look.cape);
     if (look.capeOn !== undefined && !cfg.isCivilian) capeMesh.visible = !!look.capeOn;
-    if (look.skin !== undefined || look.hair !== undefined || look.beard !== undefined) {
-      const sk = look.skin ?? cfg.skin, hr = look.hair ?? cfg.hair, bd = look.beard ?? cfg.beard;
-      cfg.skin = sk; cfg.hair = hr; cfg.beard = bd;
+    if (look.skin !== undefined || look.hair !== undefined || look.beard !== undefined || look.decay !== undefined) {
+      const sk = look.skin ?? cfg.skin, hr = look.hair ?? cfg.hair, bd = look.beard ?? cfg.beard, dc = look.decay ?? cfg.decay;
+      cfg.skin = sk; cfg.hair = hr; cfg.beard = bd; cfg.decay = dc;
       matSkin.color.set(sk);
       matHair.color.set(hr);
-      const nt = texBank.makeFaceTexture(sk, hr, bd);
+      const nt = texBank.makeFaceTexture(sk, hr, bd, dc);
       headMat.map.dispose();
       headMat.map = nt;
       headMat.needsUpdate = true;
@@ -582,7 +597,7 @@ export function makeEnemyHumanoid(texBank, kind = 'shambler', customName = '', c
   const rig = makeHeroRig(texBank, {
     jacket: cfg.jacket, pants: cfg.pants, armor: cfg.armor, accent: cfg.accent,
     skin: cfg.skin, hair: '#1d1d1c', beard: kind !== 'runner', capeOn: kind === 'boss',
-    cape: 0x3a0f28, isCivilian: kind === 'shambler' || kind === 'runner',
+    cape: 0x3a0f28, decay: true, isCivilian: kind === 'shambler' || kind === 'runner',
   });
   rig.group.scale.setScalar(cfg.scale);
 
