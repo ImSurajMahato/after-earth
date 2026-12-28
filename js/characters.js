@@ -28,6 +28,8 @@ export function makeHeroRig(texBank, opts = {}) {
     jacket: 0x2c333d, pants: 0x282f38, armor: 0x626c7a, accent: 0x38dcff,
     skin: '#d9a88a', hair: '#1d1714', cape: 0x303640, capeOn: true, beard: true,
     decay: false,
+    horns: false,
+    seed: 1,
     isCivilian: false,
   }, opts);
 
@@ -223,6 +225,11 @@ export function makeHeroRig(texBank, opts = {}) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), matSkin);
     ear.scale.set(0.45, 1.0, 0.7); ear.position.set(side * 0.098, -0.005, -0.008);
     headG.add(ear);
+    const concha = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), matSkin);
+    concha.scale.set(0.5, 0.85, 0.55);
+    concha.position.set(side * 0.104, -0.006, -0.004);
+    concha.rotation.y = side * 0.5;
+    headG.add(concha);
   }
 
   // Tousled multi-lock layered hair (NOT a smooth cap!)
@@ -231,14 +238,20 @@ export function makeHeroRig(texBank, opts = {}) {
   const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.54), matHair);
   hairCrown.scale.set(1.0, 1.12, 1.06); hairCrown.position.set(0, 0.015, -0.006);
   hairG.add(hairCrown);
-  for (let i = 0; i < 16; i++) {
-    const ang = (i / 16) * Math.PI * 2;
+  for (let i = 0; i < 22; i++) {
+    const ang = (i / 22) * Math.PI * 2;
     const isFront = Math.cos(ang) > 0.3;
-    const lock = new THREE.Mesh(new THREE.ConeGeometry(0.028 + (i % 3) * 0.008, isFront ? 0.095 : 0.115, 6), matHair);
+    const isEdge = !isFront && Math.sin(ang) > 0.55;
+    const lock = new THREE.Mesh(new THREE.ConeGeometry(0.024 + (i % 4) * 0.007, isFront ? 0.095 : isEdge ? 0.14 : 0.115, 6), matHair);
     const r = 0.082;
-    lock.position.set(Math.sin(ang) * r, isFront ? 0.095 : 0.068, Math.cos(ang) * r - 0.008);
-    lock.rotation.set(Math.cos(ang) * (isFront ? 0.95 : -0.7), ang, Math.sin(ang) * 0.35);
+    lock.position.set(Math.sin(ang) * r, isFront ? 0.095 : isEdge ? 0.045 : 0.068, Math.cos(ang) * r - 0.008);
+    lock.rotation.set(Math.cos(ang) * (isFront ? 0.95 : isEdge ? -0.25 : -0.7), ang, Math.sin(ang) * 0.35);
     hairG.add(lock);
+  }
+  for (const side of [-1, 1]) {
+    const burn = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.05, 0.028), matHair);
+    burn.position.set(side * 0.093, -0.02, 0.036); burn.rotation.y = side * 0.35;
+    hairG.add(burn);
   }
 
   /* ---- Articulated Arms, Pauldrons, Bracers & Wrist Telemetry ---- */
@@ -343,6 +356,34 @@ export function makeHeroRig(texBank, opts = {}) {
     }
   }
 
+  /* ---- Infected decay extras: necrotic lumps, tattered strips, boss horns ---- */
+  if (cfg.decay) {
+    let lsd = 3 + (cfg.seed || 1) * 17;
+    const lr = () => { lsd = (lsd * 16807) % 2147483647; return lsd / 2147483647; };
+    const lumpMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(cfg.skin).offsetHSL(0.03, 0.05, -0.16), roughness: 0.9 });
+    const lumpCount = 4 + Math.floor(lr() * 3);
+    for (let i = 0; i < lumpCount; i++) {
+      const lump = new THREE.Mesh(new THREE.SphereGeometry(0.018 + lr() * 0.02, 7, 6), lumpMat);
+      if (i < 2) lump.position.set((lr() - 0.5) * 0.12, 0.04 + lr() * 0.06, 0.07 + lr() * 0.02);
+      else lump.position.set((lr() - 0.5) * 0.2, 0.2 + lr() * 0.5, (lr() - 0.5) * 0.3);
+      headG.add(lump);
+    }
+    for (let i = 0; i < 3; i++) {
+      const tear = new THREE.Mesh(new THREE.PlaneGeometry(0.05 + lr() * 0.05, 0.16 + lr() * 0.1), new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.95, side: THREE.DoubleSide }));
+      tear.position.set((lr() - 0.5) * 0.34, 0.08 + lr() * 0.3, (i % 2 === 0 ? 1 : -1) * 0.16);
+      tear.rotation.set((lr() - 0.5) * 0.4, 0, (lr() - 0.5) * 0.5);
+      torsoG.add(tear);
+    }
+    if (cfg.horns) {
+      for (const side of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.13, 7), new THREE.MeshStandardMaterial({ color: 0x2a2126, roughness: 0.35, metalness: 0.4 }));
+        horn.position.set(side * 0.075, 0.095, -0.02);
+        horn.rotation.z = side * 0.95;
+        headG.add(horn);
+      }
+    }
+  }
+
   /* ---- Soft contact shadow disc (subtle grounding even when shadows low) ---- */
   const contactSh = new THREE.Mesh(
     new THREE.CircleGeometry(0.42, 18),
@@ -360,8 +401,8 @@ export function makeHeroRig(texBank, opts = {}) {
     if (look.cape !== undefined) matCape.color.setHex(look.cape);
     if (look.capeOn !== undefined && !cfg.isCivilian) capeMesh.visible = !!look.capeOn;
     if (look.skin !== undefined || look.hair !== undefined || look.beard !== undefined || look.decay !== undefined) {
-      const sk = look.skin ?? cfg.skin, hr = look.hair ?? cfg.hair, bd = look.beard ?? cfg.beard, dc = look.decay ?? cfg.decay;
-      cfg.skin = sk; cfg.hair = hr; cfg.beard = bd; cfg.decay = dc;
+      const sk = look.skin ?? cfg.skin, hr = look.hair ?? cfg.hair, bd = look.beard ?? cfg.beard, dc = look.decay ?? cfg.decay, hn = look.horns ?? cfg.horns;
+      cfg.skin = sk; cfg.hair = hr; cfg.beard = bd; cfg.decay = dc; cfg.horns = hn;
       matSkin.color.set(sk);
       matHair.color.set(hr);
       const nt = texBank.makeFaceTexture(sk, hr, bd, dc);
@@ -597,7 +638,8 @@ export function makeEnemyHumanoid(texBank, kind = 'shambler', customName = '', c
   const rig = makeHeroRig(texBank, {
     jacket: cfg.jacket, pants: cfg.pants, armor: cfg.armor, accent: cfg.accent,
     skin: cfg.skin, hair: '#1d1d1c', beard: kind !== 'runner', capeOn: kind === 'boss',
-    cape: 0x3a0f28, decay: true, isCivilian: kind === 'shambler' || kind === 'runner',
+    cape: 0x3a0f28, decay: true, horns: kind === 'boss', isCivilian: kind === 'shambler' || kind === 'runner',
+    seed: Math.floor(Math.random() * 100000) + 2,
   });
   rig.group.scale.setScalar(cfg.scale);
 
