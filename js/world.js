@@ -754,7 +754,7 @@ export function buildWorld(scene, texBank, renderer) {
       // Architectural concrete frame bands & corner pilasters (Blender shell when available)
       const shellGeo = hifiW('bldg_' + b.id);
       if (shellGeo) {
-        const shell = new THREE.Mesh(shellGeo, concreteMat);
+        const shell = new THREE.Mesh(shellGeo, new THREE.MeshStandardMaterial({ color: 0x9aa4ad, roughness: 0.88, metalness: 0.05, envMapIntensity: 0.35, side: THREE.DoubleSide }));
         shell.castShadow = true; shell.receiveShadow = true;
         g.add(shell);
       } else {
