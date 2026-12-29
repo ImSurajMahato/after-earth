@@ -56,9 +56,26 @@ const world = buildWorld(scene, texBank, renderer);
 const cityAI = buildCityAI(scene, texBank);
 const mapSys = createMapSystem($('minimap'), $('fullMap'));
 
-/* HDR environment (image-based lighting) + HDR bloom/ACES composer */
+/* Platform detection (PC vs Mobile User) — user can override anytime on Main Menu or Settings! */
+const detectedMobile = (() => {
+  try {
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+      || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && (navigator.maxTouchPoints || 0) > 0);
+  } catch (e) { return false; }
+})();
+let platformMode = (settings.platform === 'mobile' || settings.platform === 'pc') ? settings.platform : (detectedMobile ? 'mobile' : 'pc');
+document.body.dataset.platform = platformMode;
+const isMobileMode = () => platformMode === 'mobile';
+
+function safeGroundY(x, z) {
+  const mathH = terrainHeight(x, z);
+  const meshH = world.getGroundY ? world.getGroundY(x, z) : -1e9;
+  return Number.isFinite(meshH) ? Math.max(mathH, meshH) : mathH;
+}
+
+/* HDR environment (image-based lighting) + PC/Mobile-safe NaN-proof HDR bloom/ACES composer */
 scene.environment = createSkyEnvironment(renderer);
-const hdr = createHDRComposer(renderer, scene, camera, isSoftwareGL);
+const hdr = createHDRComposer(renderer, scene, camera, isSoftwareGL, isMobileMode());
 
 // Dedicated glowing 3D hangar turntable stage for Live 360° Character Customizer!
 const charStage = new THREE.Group();
@@ -85,12 +102,28 @@ let charSpinYaw = 0.28;
 
 function applyQuality(tier) {
   settings.quality = tier; saveSettings(settings);
-  const pr = isSoftwareGL ? 1.0 : (tier === 'ultra' ? Math.min(devicePixelRatio || 1, 2) : tier === 'high' ? Math.min(devicePixelRatio || 1, 1.5) : 1.0);
+  const maxDpr = isMobileMode() ? 1.35 : (tier === 'ultra' ? 2 : tier === 'high' ? 1.5 : 1.0);
+  const pr = isSoftwareGL ? 1.0 : Math.min(devicePixelRatio || 1, maxDpr);
   renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = tier !== 'low';
   world.applyQuality(isSoftwareGL && (tier === 'ultra' || tier === 'high') ? 'medium' : tier);
+  hdr.setMobile(isMobileMode());
   hdr.resize(innerWidth, innerHeight);
   hdr.setQuality(tier);
+}
+function setPlatform(mode, notify = false) {
+  platformMode = mode === 'mobile' ? 'mobile' : 'pc';
+  settings.platform = platformMode; saveSettings(settings);
+  document.body.dataset.platform = platformMode;
+  const pcB = $('platPc'), mbB = $('platMob'), sp = $('sPlatform');
+  if (pcB) pcB.classList.toggle('active', platformMode === 'pc');
+  if (mbB) mbB.classList.toggle('active', platformMode === 'mobile');
+  if (sp) sp.value = platformMode;
+  if (platformMode === 'mobile' && document.pointerLockElement === canvas) {
+    try { document.exitPointerLock(); } catch (e) {}
+  }
+  applyQuality(settings.quality);
+  if (notify) toast(platformMode === 'mobile' ? 'Mobile Touch Controls ON' : 'PC Keyboard + Mouse ON');
 }
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applyQuality(settings.quality); });
 applyQuality(settings.quality);
@@ -312,7 +345,7 @@ function startMission(idx, keepPos = false) {
 
   if (m.checkpoints) m.checkpoints.forEach((cp, i) => {
     const grp = new THREE.Group(), y = terrainHeight(cp.x, cp.z);
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 26, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24c, transparent: true, opacity: i === 0 ? 0.34 : 0.12, side: THREE.DoubleSide, depthWrite: false }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 22, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24c, transparent: true, opacity: i === 0 ? 0.14 : 0.06, side: THREE.DoubleSide, depthWrite: false }));
     beam.position.y = 13;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.25, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffce44 }));
     ring.rotation.x = Math.PI / 2; ring.position.y = 0.25; grp.add(beam, ring); grp.position.set(cp.x, y, cp.z); scene.add(grp);
@@ -714,6 +747,9 @@ function cycleCam() {
   settings.cam = camMode; saveSettings(settings); hero.group.visible = !inVehicle && camMode !== 'fpp'; toast('Camera: ' + camMode.toUpperCase());
 }
 
+/* Mobile Touch Virtual Joystick state */
+let touchMoveX = 0, touchMoveY = 0, touchSprint = false;
+
 /* ==================== 9. Movement, Climbing & TRUE 360° Spherical Camera ==================== */
 function updatePlayer(dt) {
   if (player.invulnT > 0) player.invulnT -= dt;
@@ -728,9 +764,12 @@ function updatePlayer(dt) {
     const v = inVehicle;
     const nitroBoost = (keys.ShiftLeft && player.vehMods.includes('nitro') && v.fuel > 2) ? 1.45 : 1.0;
     const prevDmg = v.damage, prevPos = v.pos.clone();
+    const thrIn = clamp((keys.KeyW || keys.ArrowUp ? 1 : 0) + (touchMoveY > 0.15 ? touchMoveY : 0), 0, 1);
+    const brkIn = clamp((keys.KeyS || keys.ArrowDown ? 1 : 0) + (touchMoveY < -0.15 ? -touchMoveY : 0), 0, 1);
+    const strV = clamp(((keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0)) - touchMoveX, -1, 1);
     stepVehiclePhysics(v, dt, {
-      throttle: (keys.KeyW || keys.ArrowUp ? 1 : 0) * nitroBoost, brake: keys.KeyS || keys.ArrowDown ? 1 : 0,
-      steerIn: (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0), handbrake: !!keys.Space,
+      throttle: thrIn * nitroBoost, brake: brkIn,
+      steerIn: strV, handbrake: !!keys.Space,
     }, collideXZ, world.nightFactor, world.rainIntensity);
     if (player.vehMods.includes('armor_car') && v.damage > prevDmg) v.damage = prevDmg + (v.damage - prevDmg) * 0.5;
     player.stats.distDriven += v.pos.distanceTo(prevPos);
@@ -743,17 +782,18 @@ function updatePlayer(dt) {
   let vx = 0, vz = 0, sprint = false;
   if (player.dodgeT > 0) { player.dodgeT = Math.max(0, player.dodgeT - dt); vx = player.dodgeDir.x * 14; vz = player.dodgeDir.z * 14; }
   else {
-    const fwdIn = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-    const strIn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-    const moving = !!(fwdIn || strIn);
-    sprint = moving && !!keys.ShiftLeft && player.stamina > 2 && !keys.KeyC;
+    const fwdIn = clamp(((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0)) + touchMoveY, -1, 1);
+    const strIn = clamp(((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) + touchMoveX, -1, 1);
+    const moving = Math.hypot(fwdIn, strIn) > 0.08;
+    sprint = moving && (!!keys.ShiftLeft || touchSprint) && player.stamina > 2 && !keys.KeyC;
     player.crouch = !!keys.KeyC;
     const spdBonus = (1 + (outfit?.bonusSpd || 0)) * (hasSkill('m_spd1') ? 1.1 : 1) * (player.energyBuffT > 0 ? 1.2 : 1);
     const baseSpd = (sprint ? 10.6 : player.crouch ? 3.2 : 6.0) * (heroLook.perk?.speed || 1) * spdBonus;
     if (moving) {
       const s = Math.sin(camYaw), c = Math.cos(camYaw);
       vx = -s * fwdIn + c * strIn; vz = -c * fwdIn - s * strIn;
-      const l = Math.hypot(vx, vz) || 1; vx = (vx / l) * baseSpd; vz = (vz / l) * baseSpd;
+      const mag = Math.min(1, Math.hypot(fwdIn, strIn));
+      const l = Math.hypot(vx, vz) || 1; vx = (vx / l) * baseSpd * mag; vz = (vz / l) * baseSpd * mag;
       if (sprint) player.stamina = Math.max(0, player.stamina - 13 * dt);
     }
     if (!sprint) player.stamina = Math.min(100, player.stamina + (hasPower('stamina_pro') ? 22 : 14) * (player.energyBuffT > 0 ? 1.5 : 1) * dt);
@@ -763,10 +803,11 @@ function updatePlayer(dt) {
   const [nx, nz, hitWall] = collideXZ(player.pos.x + vx * dt, player.pos.z + vz * dt, 0.58);
   player.pos.x = nx; player.pos.z = nz;
 
-  const swim = isInWater(nx, nz) && !activeWorld.lava;
-  // Realistic swimming: buoyant float at the surface, hold Space to stroke up, crouch to dive; never clips the lakebed!
-  const swimDepth = player.crouch ? WATER_Y - 1.7 : (keys.Space ? WATER_Y - 0.06 : WATER_Y - 0.7);
-  const groundY = swim ? Math.max(swimDepth + Math.sin(performance.now() * 0.0016) * 0.05, terrainHeight(nx, nz)) : terrainHeight(nx, nz);
+  const exactBedY = safeGroundY(nx, nz);
+  const swim = isInWater(nx, nz) && !activeWorld.lava && exactBedY < WATER_Y - 0.15;
+  // Realistic swimming: buoyant float at the surface, hold Space to stroke up, crouch to dive; never clips below terrain!
+  const swimDepth = player.crouch ? WATER_Y - 1.5 : (keys.Space ? WATER_Y - 0.06 : WATER_Y - 0.65);
+  const groundY = swim ? Math.max(swimDepth + Math.sin(performance.now() * 0.0016) * 0.05, exactBedY) : exactBedY;
   if (isInWater(nx, nz) && activeWorld.lava && player.pos.y <= WATER_Y + 0.3) damagePlayer(18 * dt);
 
   // Smooth Climbing / Mantling when holding Space near rocks/walls!
@@ -779,14 +820,15 @@ function updatePlayer(dt) {
     player.vy += (groundY - player.pos.y) * 13.0 * dt - player.vy * 3.2 * dt; /* buoyancy spring toward float depth */
     player.vy = Math.max(-3.5, Math.min(3.5, player.vy));
     player.pos.y += player.vy * dt;
-    const bed = terrainHeight(nx, nz);
-    if (player.pos.y <= bed) { player.pos.y = bed; player.vy = 0; player.onGround = true; }
+    if (player.pos.y <= exactBedY) { player.pos.y = exactBedY; player.vy = 0; player.onGround = true; }
     else player.onGround = false;
   } else {
     player.vy = player.vy - grav * dt;
     player.pos.y += player.vy * dt;
     if (player.pos.y <= groundY) { player.pos.y = groundY; player.vy = 0; player.onGround = true; }
   }
+  // Hard anti-sink safeguard (impossible to ever fall underneath rendered terrain!)
+  if (player.pos.y < exactBedY) { player.pos.y = exactBedY; player.vy = 0; player.onGround = true; }
 
   const tgtYaw = (aiming || firingHold || camMode === 'fpp') ? camYaw + Math.PI : (player.speed > 0.2 ? Math.atan2(vx, vz) : player.yaw);
   player.yaw = lerpAngle(player.yaw, tgtYaw, Math.min(1, dt * 12));
@@ -804,7 +846,7 @@ function updatePlayer(dt) {
   if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { const ws = curWeaponSpec(); const take = Math.min(ws.mag - player.ammo, player.reserve); player.ammo += take; player.reserve -= take; } }
   if (player.shootCd > 0) player.shootCd -= dt;
 
-  // TRUE CONTINUOUS FULL-AUTO FIRE while holding Left Mouse Button!
+  // TRUE CONTINUOUS FULL-AUTO FIRE while holding LMB or Mobile Fire button!
   if (firingHold && !inVehicle && (curWeaponSpec().auto || player.shootCd <= 0)) fireWeapon();
 }
 
@@ -821,7 +863,7 @@ function updateCamera(dt) {
     camera.fov = Number($('pmFov').value) || 55; camera.updateProjectionMatrix();
     const px = player.pos.x + Math.sin(photoYaw) * Math.cos(photoPitch) * photoDist;
     const pz = player.pos.z + Math.cos(photoYaw) * Math.cos(photoPitch) * photoDist;
-    const py = Math.max(terrainHeight(px, pz) + 0.6, player.pos.y + 1.4 + Math.sin(photoPitch) * photoDist);
+    const py = Math.max(safeGroundY(px, pz) + 0.65, player.pos.y + 1.4 + Math.sin(photoPitch) * photoDist);
     camera.position.set(px, py, pz); camera.lookAt(player.pos.x, player.pos.y + 1.25, player.pos.z);
     return;
   }
@@ -851,7 +893,7 @@ function updateCamera(dt) {
       const [px, pz] = collideXZ(sx, sz, 0.5);
       if (Math.hypot(px - sx, pz - sz) > 0.08) { const safe = Math.max(0.18, f - 0.1); cx = lerp(player.pos.x, tgtX, safe); cz = lerp(player.pos.z, tgtZ, safe); break; }
     }
-    const cy = Math.max(player.pos.y + shoulderY + backY, terrainHeight(cx, cz) + 0.55);
+    const cy = Math.max(player.pos.y + shoulderY + backY, safeGroundY(cx, cz) + 0.72);
     camera.position.lerp(new THREE.Vector3(cx + shakeX, cy + shakeY, cz), Math.min(1, dt * 16));
     const lookDir = new THREE.Vector3(-Math.sin(camYaw) * Math.cos(camPitch), Math.sin(camPitch), -Math.cos(camYaw) * Math.cos(camPitch));
     const lookPt = new THREE.Vector3(player.pos.x, player.pos.y + shoulderY, player.pos.z).addScaledVector(lookDir, 18);
@@ -893,7 +935,9 @@ function updateHUD(dt) {
   $('ammoNow').textContent = ws.style === 'blade' ? '∞' : player.ammo;
   $('ammoRes').textContent = ws.style === 'blade' ? '∞' : player.reserve;
   $('ammoBar').firstElementChild.style.width = ws.style === 'blade' ? '100%' : ((player.ammo / ws.mag) * 100) + '%';
-  $('wpnName').textContent = `${ws.name.toUpperCase()} Lv.${player.weaponLevels[ws.id] || 1} · ${ws.auto ? 'HOLD LMB AUTO' : 'TAP LMB'} · [Z/X]`;
+  $('wpnName').textContent = isMobileMode()
+    ? `${ws.name.toUpperCase()} Lv.${player.weaponLevels[ws.id] || 1}`
+    : `${ws.name.toUpperCase()} Lv.${player.weaponLevels[ws.id] || 1} · ${ws.auto ? 'HOLD LMB AUTO' : 'TAP LMB'} · [Z/X]`;
   const cb = $('comboBadge'); cb.style.display = player.combo >= 2 ? 'block' : 'none'; $('comboNum').textContent = player.combo;
   for (let i = 0; i < 4; i++) { if (abCd[i] > 0) abCd[i] = Math.max(0, abCd[i] - dt); const slot = $('ab' + i); slot.querySelector('.cd').style.height = (abCd[i] / abMax[i] * 100) + '%'; }
   if (inVehicle) {
@@ -903,7 +947,15 @@ function updateHUD(dt) {
   const tgt = getActiveTarget();
   if (tgt) { $('missionDist').textContent = fmtDist(Math.hypot(player.pos.x - tgt.x, player.pos.z - tgt.z)); beaconMesh.visible = true; beaconMesh.position.set(tgt.x, terrainHeight(tgt.x, tgt.z) + 5.2 + Math.sin(performance.now() * 0.004) * 0.8, tgt.z); beaconMesh.rotation.y += dt * 1.8; }
   else { $('missionDist').textContent = 'Complete'; beaconMesh.visible = false; }
-  const inter = getNearestInteract(); $('interactPrompt').textContent = inter ? inter.label : ''; $('interactPrompt').style.display = inter ? 'block' : 'none';
+  const inter = getNearestInteract();
+  $('interactPrompt').textContent = (inter && !isMobileMode()) ? inter.label : '';
+  $('interactPrompt').style.display = (inter && !isMobileMode()) ? 'block' : 'none';
+  const mi = $('mInteract');
+  if (mi) {
+    if (inVehicle) { mi.textContent = 'Exit Car'; mi.style.display = 'flex'; mi.dataset.kind = 'exit'; }
+    else if (inter) { mi.textContent = inter.kind === 'vehicle' ? 'Drive Car' : inter.label.replace(/^\[[A-Z]\]\s*/, ''); mi.style.display = 'flex'; mi.dataset.kind = inter.kind; }
+    else { mi.style.display = 'none'; mi.dataset.kind = ''; }
+  }
   const hrs = Math.floor((timeT * 24) % 24), mins = Math.floor(((timeT * 24) % 1) * 60);
   $('envPill').textContent = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')} · ${world.weather}`;
   uiT += dt; fpsAcc += dt; fpsCnt++; if (fpsAcc >= 0.5) { fpsShown = Math.round(fpsCnt / fpsAcc); fpsAcc = 0; fpsCnt = 0; }
@@ -1257,14 +1309,47 @@ function renderMissionsAndWorlds() {
   wEl.querySelectorAll('[data-go-w]').forEach((b) => b.onclick = () => { closeModal('modalMissions'); if (!inGame) startSession(false); travelToWorld(b.dataset.goW); });
 }
 
-// Map Events
+// Map Events (PC Mouse + Mobile Touch Pan / Pinch-Zoom / Tap-to-GPS!)
 {
-  const fm = $('fullMap'); let mDrag = false, moved = false, lx = 0, ly = 0;
+  const fm = $('fullMap'); let mDrag = false, moved = false, lx = 0, ly = 0, pinchDist = 0;
   const rr = () => mapSys.renderFullMap({ playerPos: player.pos, camYaw, vehicles, traffic: cityAI.traffic, shards: world.shards, enemies, missionTarget: getActiveTarget() });
   fm.onmousedown = (e) => { mDrag = true; moved = false; lx = e.clientX; ly = e.clientY; };
   addEventListener('mouseup', (e) => { if (mDrag && !moved && openModalId === 'modalMap') { const r = fm.getBoundingClientRect(); mapSys.setWaypoint(mapSys.screenToWorld(((e.clientX - r.left) / r.width) * fm.width, ((e.clientY - r.top) / r.height) * fm.height)); rr(); toast('GPS waypoint set'); } mDrag = false; });
   fm.onmousemove = (e) => { if (!mDrag) return; const dx = e.clientX - lx, dy = e.clientY - ly; if (Math.hypot(dx, dy) > 2) moved = true; lx = e.clientX; ly = e.clientY; mapSys.panBy(dx, dy); rr(); };
   fm.onwheel = (e) => { e.preventDefault(); mapSys.setZoom(mapSys.getZoom() * (e.deltaY < 0 ? 1.18 : 0.85)); rr(); };
+  fm.addEventListener('touchstart', (e) => {
+    if (openModalId !== 'modalMap') return;
+    e.preventDefault();
+    if (e.touches.length === 1) { mDrag = true; moved = false; lx = e.touches[0].clientX; ly = e.touches[0].clientY; }
+    else if (e.touches.length === 2) {
+      mDrag = false; moved = true;
+      pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    }
+  }, { passive: false });
+  fm.addEventListener('touchmove', (e) => {
+    if (openModalId !== 'modalMap') return;
+    e.preventDefault();
+    if (e.touches.length === 1 && mDrag) {
+      const dx = e.touches[0].clientX - lx, dy = e.touches[0].clientY - ly;
+      if (Math.hypot(dx, dy) > 4) moved = true;
+      lx = e.touches[0].clientX; ly = e.touches[0].clientY;
+      mapSys.panBy(dx * (fm.width / Math.max(1, fm.clientWidth)), dy * (fm.height / Math.max(1, fm.clientHeight)));
+      rr();
+    } else if (e.touches.length === 2) {
+      const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      if (pinchDist > 10) mapSys.setZoom(mapSys.getZoom() * (d / pinchDist));
+      pinchDist = d; rr();
+    }
+  }, { passive: false });
+  fm.addEventListener('touchend', (e) => {
+    if (openModalId !== 'modalMap') return;
+    if (mDrag && !moved && e.changedTouches.length === 1) {
+      const t = e.changedTouches[0], r = fm.getBoundingClientRect();
+      mapSys.setWaypoint(mapSys.screenToWorld(((t.clientX - r.left) / r.width) * fm.width, ((t.clientY - r.top) / r.height) * fm.height));
+      rr(); toast('GPS waypoint set');
+    }
+    if (e.touches.length === 0) { mDrag = false; pinchDist = 0; }
+  }, { passive: false });
   $('mapZoomIn').onclick = () => { mapSys.setZoom(mapSys.getZoom() * 1.25); rr(); };
   $('mapZoomOut').onclick = () => { mapSys.setZoom(mapSys.getZoom() * 0.8); rr(); };
   $('mapCenter').onclick = () => { mapSys.centerOn(player.pos.x, player.pos.z); rr(); };
@@ -1285,7 +1370,7 @@ function renderGarageUI() {
   makeSwatches('vehLightSwatches', [0xfff5dc, 0x74d8ff, 0xffd268, 0xf052ff], sel.custom.headlightColor, (c) => { sel.custom.headlightColor = c; if (sel.headSpot) sel.headSpot.color.setHex(c); });
 }
 $('gRepair').onclick = () => { const v = vehicles[activeGarageVeh]; v.fuel = 100; v.damage = 0; toast(`${v.spec.name} repaired 100%`); renderGarageUI(); Sfx.heal(); };
-$('gSummon').onclick = () => { const v = vehicles[activeGarageVeh]; const [cx, cz] = collideXZ(player.pos.x + 6, player.pos.z + 4, 2); v.pos.set(cx, terrainHeight(cx, cz), cz); v.speed = 0; v.root.position.copy(v.pos); toast(`${v.spec.name} delivered nearby`); closeModal('modalGarage'); };
+$('gSummon').onclick = () => { const v = vehicles[activeGarageVeh]; const [cx, cz] = collideXZ(player.pos.x + 6, player.pos.z + 4, 2); v.pos.set(cx, safeGroundY(cx, cz), cz); v.speed = 0; v.root.position.copy(v.pos); toast(`${v.spec.name} delivered nearby`); closeModal('modalGarage'); };
 
 $('pResume').onclick = () => togglePause();
 $('pStore').onclick = () => { togglePause(); openModal('modalStore'); };
@@ -1299,9 +1384,21 @@ $('pPhoto').onclick = () => { togglePause(); togglePhotoMode(true); };
 $('pSaves').onclick = () => { togglePause(); openModal('modalSaves'); };
 $('pSettings').onclick = () => { togglePause(); openModal('modalSettings'); };
 $('pMenu').onclick = () => { paused = false; $('modalPause').style.display = 'none'; inGame = false; $('hud').style.display = 'none'; $('menu').style.display = 'flex'; };
+$('hudMapBtn').onclick = () => openModal('modalMap');
+$('hudCharBtn').onclick = () => openModal('modalChar');
 $('hudSettingsBtn').onclick = () => openModal('modalSettings');
 $('hudPhotoBtn').onclick = () => togglePhotoMode(true);
+$('hudFullBtn').onclick = () => {
+  try {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  } catch (e) {}
+};
+$('hudPauseBtn').onclick = () => togglePause();
 $('btnMenuGear').onclick = () => openModal('modalSettings');
+if ($('platPc')) $('platPc').onclick = () => setPlatform('pc', true);
+if ($('platMob')) $('platMob').onclick = () => setPlatform('mobile', true);
+setPlatform(platformMode, false);
 
 function buildSaveData() {
   return {
@@ -1358,10 +1455,12 @@ function renderSaveSlots() {
   g.querySelectorAll('[data-ld]').forEach((b) => b.onclick = () => { applySaveData(loadSlot(Number(b.dataset.ld))); closeModal('modalSaves'); startSession(false); });
 }
 function syncSettingsUI() {
+  if ($('sPlatform')) $('sPlatform').value = platformMode;
   $('sQuality').value = settings.quality; $('sCam').value = camMode; $('sTime').value = settings.timeMode; $('sWeather').value = settings.weatherMode;
   $('sSens').value = settings.sens; $('sAutoAim').checked = !!settings.autoAim; $('sInvert').checked = settings.invertY;
   $('sSound').checked = settings.sound; $('sVol').value = settings.vol; $('sFps').checked = settings.showFps;
 }
+if ($('sPlatform')) $('sPlatform').onchange = (e) => setPlatform(e.target.value, true);
 $('sQuality').onchange = (e) => applyQuality(e.target.value);
 $('sCam').onchange = (e) => { camMode = e.target.value; settings.cam = camMode; saveSettings(settings); };
 $('sTime').onchange = (e) => { settings.timeMode = e.target.value; saveSettings(settings); const mp = { sunrise: 0.21, morning: 0.36, afternoon: 0.56, sunset: 0.74, night: 0.02 }; if (mp[settings.timeMode] !== undefined) timeT = mp[settings.timeMode]; };
@@ -1372,6 +1471,102 @@ $('sInvert').onchange = (e) => { settings.invertY = e.target.checked; saveSettin
 $('sSound').onchange = (e) => { settings.sound = e.target.checked; saveSettings(settings); Sfx.setVolume(settings.vol, settings.sound); };
 $('sVol').oninput = (e) => { settings.vol = parseFloat(e.target.value); saveSettings(settings); Sfx.setVolume(settings.vol, settings.sound); };
 $('sFps').onchange = (e) => { settings.showFps = e.target.checked; saveSettings(settings); };
+
+/* Independent Multi-Touch Mobile Controls (move + 360° aim + full-auto fire simultaneously!) */
+(() => {
+  const joyZone = $('joyZone'), joyBase = $('joyBase'), joyKnob = $('joyKnob'), lookPad = $('lookPad');
+  let joyId = null, jOriginX = 0, jOriginY = 0;
+  const maxR = 44;
+  if (joyZone && joyBase && joyKnob) {
+    joyZone.addEventListener('touchstart', (e) => {
+      if (!inGame || paused || openModalId || joyId !== null) return;
+      e.preventDefault(); Sfx.init(); Sfx.resume();
+      const t = e.changedTouches[0]; joyId = t.identifier;
+      const rect = joyBase.getBoundingClientRect();
+      jOriginX = rect.left + rect.width * 0.5; jOriginY = rect.top + rect.height * 0.5;
+      updateJoy(t.clientX, t.clientY);
+    }, { passive: false });
+    joyZone.addEventListener('touchmove', (e) => {
+      if (joyId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyId) { e.preventDefault(); updateJoy(t.clientX, t.clientY); break; }
+      }
+    }, { passive: false });
+    const endJoy = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyId) {
+          joyId = null; touchMoveX = 0; touchMoveY = 0; touchSprint = false;
+          joyKnob.style.transform = 'translate(-50%, -50%)';
+          break;
+        }
+      }
+    };
+    joyZone.addEventListener('touchend', endJoy, { passive: false });
+    joyZone.addEventListener('touchcancel', endJoy, { passive: false });
+    function updateJoy(cx, cy) {
+      let dx = cx - jOriginX, dy = cy - jOriginY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      touchMoveX = dx / maxR;
+      touchMoveY = -dy / maxR;
+      touchSprint = dist / maxR > 0.84;
+    }
+  }
+  let lookId = null, lkX = 0, lkY = 0;
+  if (lookPad) {
+    lookPad.addEventListener('touchstart', (e) => {
+      if (!inGame || paused || openModalId || lookId !== null) return;
+      e.preventDefault(); Sfx.init(); Sfx.resume();
+      const t = e.changedTouches[0]; lookId = t.identifier; lkX = t.clientX; lkY = t.clientY;
+    }, { passive: false });
+    lookPad.addEventListener('touchmove', (e) => {
+      if (lookId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookId) {
+          e.preventDefault();
+          const dx = t.clientX - lkX, dy = t.clientY - lkY; lkX = t.clientX; lkY = t.clientY;
+          const sens = (aiming ? 0.0030 : 0.0048) * settings.sens;
+          if (photoMode) { photoYaw -= dx * sens; photoPitch = clamp(photoPitch + dy * sens, -1.2, 1.2); }
+          else { camYaw -= dx * sens; camPitch = clamp(camPitch - dy * sens * (settings.invertY ? -1 : 1), -1.38, 1.38); }
+          break;
+        }
+      }
+    }, { passive: false });
+    const endLook = (e) => { for (const t of e.changedTouches) if (t.identifier === lookId) lookId = null; };
+    lookPad.addEventListener('touchend', endLook, { passive: false });
+    lookPad.addEventListener('touchcancel', endLook, { passive: false });
+  }
+  const bindHold = (id, downFn, upFn) => {
+    const el = $(id); if (!el) return;
+    const on = (e) => { e.preventDefault(); e.stopPropagation(); Sfx.init(); Sfx.resume(); el.classList.add('on'); downFn(); };
+    const off = (e) => { e.preventDefault(); e.stopPropagation(); el.classList.remove('on'); upFn(); };
+    el.addEventListener('touchstart', on, { passive: false });
+    el.addEventListener('touchend', off, { passive: false });
+    el.addEventListener('touchcancel', off, { passive: false });
+    el.addEventListener('mousedown', on);
+    el.addEventListener('mouseup', off);
+    el.addEventListener('mouseleave', off);
+  };
+  const bindTap = (id, fn) => {
+    const el = $(id); if (!el) return;
+    const run = (e) => { e.preventDefault(); e.stopPropagation(); Sfx.init(); Sfx.resume(); fn(); };
+    el.addEventListener('touchstart', run, { passive: false });
+    el.addEventListener('click', run);
+  };
+  bindHold('mFire', () => { firingHold = true; if (!inVehicle) fireWeapon(); }, () => { firingHold = false; });
+  bindHold('mJump', () => { keys.Space = true; }, () => { keys.Space = false; });
+  bindTap('mReload', () => startReload());
+  bindTap('mAim', () => { aiming = !aiming; $('mAim').classList.toggle('on', aiming); });
+  bindTap('mCrouch', () => { keys.KeyC = !keys.KeyC; $('mCrouch').classList.toggle('on', !!keys.KeyC); });
+  bindTap('mDodge', () => doDodgeRoll());
+  bindTap('mNade', () => throwGrenade());
+  bindTap('mSwitch', () => switchWeapon(1));
+  bindTap('mInteract', () => {
+    if (inVehicle) toggleVehicle();
+    else { const inter = getNearestInteract(); if (inter?.kind === 'vehicle') toggleVehicle(); else doInteract(); }
+  });
+})();
 
 /* ==================== 12. Animated Loading -> Login/Guest -> Clean Menu -> Game Loop ==================== */
 let lgMode = 'login';
@@ -1498,8 +1693,11 @@ if (qa) {
   else if (qa === 'loading') { $('loadingScreen').style.display = 'flex'; $('loadBarFill').style.width = '72%'; $('loadStatus').textContent = 'Loading 10 biome worlds... 72%'; qaFreeze = true; }
   else if (qa === 'char') { startSession(true); $('dialogue').style.display = 'none'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; openModal('modalChar'); updateCamera(0.1); hdr.render(); }
   else if (qa === 'store') { startSession(true); $('dialogue').style.display = 'none'; qaFreeze = true; openModal('modalStore'); }
+  else if (qa === 'map_valley') { startSession(true); qaFreeze = true; openModal('modalMap'); }
   else if (qa === 'map_canyon') { startSession(true); travelToWorld('canyon', true); qaFreeze = true; openModal('modalMap'); }
   else if (qa === 'map_monsoon') { startSession(true); travelToWorld('monsoon', true); qaFreeze = true; openModal('modalMap'); }
+  else if (qa === 'mobile') { setPlatform('mobile'); startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; player.pos.set(0, safeGroundY(0, 128), 128); camYaw = 0; camPitch = -0.06; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
+  else if (qa === 'city') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; player.pos.set(0, safeGroundY(0, 122), 122); camYaw = 0; camPitch = -0.04; world.applyEnvironment(0.1, 1, player.pos, 0.04, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
   else if (qa === 'canyon') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; travelToWorld('canyon', true); world.applyEnvironment(0.1, 1, player.pos, 0.54, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
   else if (qa === 'frostpeak') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; travelToWorld('frostpeak', true); world.applyEnvironment(0.1, 1, player.pos, 0.36, 'fog'); updateCamera(1); updateHUD(0.1); hdr.render(); }
   else if (qa === 'vista') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }

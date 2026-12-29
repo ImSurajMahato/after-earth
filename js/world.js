@@ -208,12 +208,32 @@ export function buildWorld(scene, texBank, renderer) {
     }
     terrainGeoRef.attributes.color.needsUpdate = true;
   }
+  const TERRAIN_SIZE = 3200, TERRAIN_SEG = 160;
+  const terrainGridY = new Float32Array((TERRAIN_SEG + 1) * (TERRAIN_SEG + 1));
+  function syncTerrainGrid(pos) {
+    for (let i = 0; i < pos.count; i++) terrainGridY[i] = pos.getY(i);
+  }
+  world.getGroundY = (x, z) => {
+    const stride = TERRAIN_SEG + 1;
+    const fx = clamp((x / TERRAIN_SIZE + 0.5) * TERRAIN_SEG, 0, TERRAIN_SEG - 1e-4);
+    const fz = clamp((z / TERRAIN_SIZE + 0.5) * TERRAIN_SEG, 0, TERRAIN_SEG - 1e-4);
+    const ix = Math.floor(fx), iz = Math.floor(fz);
+    const u = fx - ix, v = fz - iz;
+    const h00 = terrainGridY[iz * stride + ix];
+    const h10 = terrainGridY[iz * stride + ix + 1];
+    const h01 = terrainGridY[(iz + 1) * stride + ix];
+    const h11 = terrainGridY[(iz + 1) * stride + ix + 1];
+    // PlaneGeometry rotated -PI/2 splits each quad along the (h10, h01) diagonal
+    if (u + v <= 1) return h00 + u * (h10 - h00) + v * (h01 - h00);
+    return h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
+  };
   function rebuildTerrainGeometry(pal) {
     if (!terrainGeoRef) return;
     const pos = terrainGeoRef.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       pos.setY(i, naturalTerrainHeight(pos.getX(i), pos.getZ(i)));
     }
+    syncTerrainGrid(pos);
     pos.needsUpdate = true;
     terrainGeoRef.computeVertexNormals();
     terrainGeoRef.computeBoundingSphere();
@@ -230,14 +250,14 @@ export function buildWorld(scene, texBank, renderer) {
     rgh: texBank.cloneTiled(texBank.rock.roughnessMap, 96, 96),
   };
   {
-    const size = 3200, seg = 160;
-    const g = new THREE.PlaneGeometry(size, size, seg, seg);
+    const g = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, TERRAIN_SEG, TERRAIN_SEG);
     g.rotateX(-Math.PI / 2);
     const pos = g.attributes.position;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), z = pos.getZ(i);
       pos.setY(i, naturalTerrainHeight(x, z));
     }
+    syncTerrainGrid(pos);
     g.computeVertexNormals();
     g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.count * 3), 3));
     terrainGeoRef = g;
@@ -302,27 +322,28 @@ export function buildWorld(scene, texBank, renderer) {
         float hx = wave(uv + vec2(e, 0.0), uTime) + wave2(uv + vec2(e, 0.0), uTime);
         float hz = wave(uv + vec2(0.0, e), uTime) + wave2(uv + vec2(0.0, e), uTime);
         vec3 N = normalize(vec3((h0 - hx)*0.65, 1.0, (h0 - hz)*0.65));
-        vec3 V = normalize(cameraPosition - vWPos);
-        float NdV = max(dot(N, V), 0.0);
-        float fres = 0.03 + 0.97 * pow(1.0 - NdV, 4.0);
+        vec3 V = normalize(cameraPosition - vWPos + vec3(0.0, 0.0001, 0.0));
+        float NdV = clamp(dot(N, V), 0.0, 1.0);
+        float fres = 0.03 + 0.97 * pow(max(1.0 - NdV, 0.0001), 4.0);
 
         vec3 col = mix(uDeepCol, uShalCol, clamp(0.45 + h0 * 0.38, 0.0, 1.0));
         col = mix(col, uSkyColor * 0.9, fres * (0.78 - uEmissive * 0.55));
         col += uShalCol * uEmissive * (0.55 + h0 * 0.35);
 
         vec3 H = normalize(normalize(uSunDir) + V);
-        float spec = pow(max(dot(N, H), 0.0), 260.0);
-        float spec2 = pow(max(dot(N, H), 0.0), 64.0) * 0.30;
-        col += uSunColor * (spec * 2.1 + spec2) * (1.4 - uEmissive);
+        float NdH = max(dot(N, H), 0.0001);
+        float spec = pow(NdH, 160.0);
+        float spec2 = pow(NdH, 48.0) * 0.28;
+        col += uSunColor * (spec * 1.9 + spec2) * (1.4 - uEmissive);
 
         float foam = smoothstep(0.62, 0.88, h0 + sin(uv.x*0.18 + uv.y*0.12 - uTime*0.8)*0.22);
         col = mix(col, mix(vec3(0.84, 0.94, 0.96), vec3(1.0, 0.85, 0.35), uEmissive), foam * 0.38);
 
         float dist = length(cameraPosition - vWPos);
         float fAmt = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-        col = mix(col, uFogColor, clamp(fAmt, 0.0, 1.0));
+        col = clamp(mix(col, uFogColor, clamp(fAmt, 0.0, 1.0)), vec3(0.0), vec3(8.0));
 
-        gl_FragColor = vec4(col, uEmissive > 0.3 ? 0.98 : 0.93);
+        gl_FragColor = vec4(col, uEmissive > 0.3 ? 0.98 : 0.91);
       }
     `,
   });
@@ -538,6 +559,7 @@ export function buildWorld(scene, texBank, renderer) {
       const pitch = Math.atan2(y1 - y0, step);
 
       const segG = new THREE.Group();
+      segG.rotation.order = 'YXZ';
       segG.position.set(x, ym + 0.05, z);
       segG.rotation.y = yaw;
       segG.rotation.x = -pitch;
@@ -734,11 +756,21 @@ export function buildWorld(scene, texBank, renderer) {
     if (!WORLD_HIFI || !WORLD_HIFI[name]) return null;
     if (__hifiWCache[name]) return __hifiWCache[name];
     const d = WORLD_HIFI[name];
+    if (!d.p || !d.i) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
-    if (d.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+    if (d.uv && d.uv.length === (d.p.length / 3) * 2) g.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
     g.setIndex(d.i);
+    if (d.n && d.n.length === d.p.length) {
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+    } else {
+      g.computeVertexNormals();
+    }
+    const na = g.attributes.normal.array;
+    for (let k = 0; k < na.length; k += 3) {
+      const l = Math.hypot(na[k], na[k + 1], na[k + 2]);
+      if (!Number.isFinite(l) || l < 1e-4) { na[k] = 0; na[k + 1] = 1; na[k + 2] = 0; }
+    }
     g.computeBoundingSphere();
     __hifiWCache[name] = g;
     return g;
@@ -1111,22 +1143,27 @@ export function buildWorld(scene, texBank, renderer) {
   const MAX_TREES = 440;
   const hTree = WORLD_HIFI || {};
   function hGeoW(d) {
-    if (!d || !d.p) return null;
+    if (!d || !d.p || !d.i) return null;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(d.p, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
-    if (d.uv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
-    if (d.c) geo.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3));
+    if (d.uv && d.uv.length === (d.p.length / 3) * 2) geo.setAttribute('uv', new THREE.Float32BufferAttribute(d.uv, 2));
+    if (d.c && d.c.length === d.p.length) geo.setAttribute('color', new THREE.Float32BufferAttribute(d.c, 3));
     geo.setIndex(d.i);
+    if (d.n && d.n.length === d.p.length) geo.setAttribute('normal', new THREE.Float32BufferAttribute(d.n, 3));
+    else geo.computeVertexNormals();
+    const na = geo.attributes.normal.array;
+    for (let k = 0; k < na.length; k += 3) {
+      const l = Math.hypot(na[k], na[k + 1], na[k + 2]);
+      if (!Number.isFinite(l) || l < 1e-4) { na[k] = 0; na[k + 1] = 1; na[k + 2] = 0; }
+    }
     return geo;
   }
-  const trunkGeo = hGeoW(hTree.trunk) || new THREE.CylinderGeometry(0.10, 0.28, 9.2, 6);
-  if (!hTree.trunk) trunkGeo.translate(0, 4.6, 0);
-  const canopyGeo = hGeoW(hTree.canopy) || buildPineCanopyGeometry();
-  const treeMat = hTree.canopy ? new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
-    vertexColors: true, roughness: 0.92, metalness: 0.0 }) : pineMat;
+  const trunkGeo = new THREE.CylinderGeometry(0.10, 0.28, 9.2, 6);
+  trunkGeo.translate(0, 4.6, 0);
+  // Use crisp layered alpha-cutout pine_branch.png conifer needles (NOT smooth stacked cones!)
+  const canopyGeo = buildPineCanopyGeometry();
   const trunkInst = new THREE.InstancedMesh(trunkGeo, barkMat, MAX_TREES);
-  const canopyInst = new THREE.InstancedMesh(canopyGeo, treeMat, MAX_TREES);
+  const canopyInst = new THREE.InstancedMesh(canopyGeo, pineMat, MAX_TREES);
   const treeRecords = [];
   {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();

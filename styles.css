@@ -332,3 +332,145 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #070b12; c
 
 /* Underwater view tint */
 #waterTint{position:fixed;inset:0;z-index:45;display:none;pointer-events:none;background:rgba(20,70,120,.34);box-shadow:inset 0 0 160px rgba(8,38,78,.85)}
+
+/* ========== PC vs MOBILE MODE SELECTOR (Main Menu) ========== */
+.platPicker { display: flex; gap: 8px; margin-bottom: 10px; max-width: 310px; }
+.platBtn {
+  flex: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #b4cbe0; background: rgba(10, 20, 34, 0.84); border: 1px solid rgba(110, 170, 220, 0.35);
+  transition: 0.15s; border-radius: 6px;
+}
+.platBtn svg { width: 16px; height: 16px; flex-shrink: 0; }
+.platBtn:hover { border-color: var(--accent); color: #fff; }
+.platBtn.active {
+  color: #061420; background: linear-gradient(90deg, #32c8ff, #7ce8ff);
+  border-color: #aef4ff; box-shadow: 0 0 16px rgba(56, 200, 255, 0.55);
+}
+
+/* ========== HDR WORLD MAP FRAME ========== */
+#fullMapWrap {
+  position: relative; width: 100%; height: min(64vh, 540px);
+  background: radial-gradient(circle at center, #0e1e30, #060d16);
+  border: 1px solid rgba(72, 210, 255, 0.55);
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.72), 0 0 24px rgba(56, 185, 255, 0.16);
+  overflow: hidden; border-radius: 6px; touch-action: none;
+}
+#minimap {
+  box-shadow: 0 0 0 2px rgba(56, 216, 255, 0.32), 0 8px 24px rgba(0, 0, 0, 0.78);
+}
+
+/* ========== MOBILE TOUCH CONTROLS & NON-OVERLAPPING HUD ========== */
+#mobileControls { display: none; position: fixed; inset: 0; z-index: 13; pointer-events: none; }
+body[data-platform="mobile"] #mobileControls { display: block; }
+body[data-platform="mobile"] #quickBar { display: none !important; }
+body[data-platform="mobile"] #wpnHintTxt { display: none; }
+
+#lookPad {
+  position: fixed; top: 82px; right: 0; bottom: 0; left: 38vw;
+  pointer-events: auto; touch-action: none; z-index: 1;
+}
+#joyZone {
+  position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: max(58px, env(safe-area-inset-bottom));
+  width: 34vw; max-width: 240px; height: 42vh; max-height: 220px;
+  pointer-events: auto; touch-action: none; z-index: 2;
+}
+#joyBase {
+  position: absolute; left: 16px; bottom: 16px; width: 112px; height: 112px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 40, 68, 0.42), rgba(8, 18, 32, 0.72));
+  border: 2px solid rgba(72, 210, 255, 0.55); box-shadow: 0 0 18px rgba(0, 0, 0, 0.45);
+  pointer-events: none; transition: opacity 0.12s;
+}
+#joyKnob {
+  position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 35%, #aef4ff, #2698e0);
+  border: 2px solid #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.touchCluster {
+  position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
+  width: 220px; height: 196px; pointer-events: none; z-index: 3;
+}
+.tBtn {
+  position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%;
+  background: rgba(8, 18, 32, 0.72); border: 1.8px solid rgba(150, 216, 255, 0.58);
+  color: #f0f8ff; display: flex; align-items: center; justify-content: center; flex-direction: column;
+  font-size: 9px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55); backdrop-filter: blur(6px);
+  -webkit-tap-highlight-color: transparent;
+}
+.tBtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; }
+.tBtn:active, .tBtn.on { background: rgba(46, 180, 255, 0.78); border-color: #fff; transform: scale(0.94); }
+#mFire {
+  right: 0; bottom: 0; width: 78px; height: 78px;
+  border: 2.5px solid #ff5668; background: radial-gradient(circle, rgba(255, 70, 92, 0.42), rgba(40, 8, 16, 0.80));
+  box-shadow: 0 0 22px rgba(255, 68, 92, 0.42);
+}
+#mFire svg { width: 34px; height: 34px; }
+#mFire:active, #mFire.on { background: rgba(255, 72, 92, 0.85); }
+#mJump   { right: 2px;  bottom: 92px; width: 52px; height: 52px; }
+#mReload { right: 64px; bottom: 86px; width: 46px; height: 46px; }
+#mAim    { right: 90px; bottom: 10px; width: 50px; height: 50px; }
+#mCrouch { right: 150px; bottom: 8px; width: 44px; height: 44px; }
+#mDodge  { right: 66px; bottom: 142px; width: 44px; height: 44px; }
+#mNade   { right: 120px; bottom: 128px; width: 44px; height: 44px; color: #ffe08a; border-color: rgba(255,214,96,0.65); }
+#mSwitch { right: 152px; bottom: 64px; width: 44px; height: 44px; }
+#mInteract {
+  right: 120px; bottom: 184px; width: auto; min-width: 96px; height: 38px; padding: 0 14px;
+  border-radius: 99px; border-color: #38e8ff; background: rgba(12, 62, 108, 0.88);
+  display: none; font-size: 11px;
+}
+
+/* Mobile Responsive Top & Bottom HUD — ZERO overlap with Compass or Minimap! */
+body[data-platform="mobile"] #compass { top: 8px; width: min(210px, 34vw); height: 22px; }
+body[data-platform="mobile"] #hudTL { top: max(8px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); gap: 5px; }
+body[data-platform="mobile"] #portraitBox { width: 40px; height: 40px; }
+body[data-platform="mobile"] .barsCol { width: 150px; }
+body[data-platform="mobile"] #missionBox { width: min(200px, 34vw); padding: 5px 8px; font-size: 10px; }
+body[data-platform="mobile"] #missionObj { font-size: 10px; }
+body[data-platform="mobile"] #hudTR { top: max(8px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); gap: 3px; }
+body[data-platform="mobile"] .trTopBtns { gap: 4px; }
+body[data-platform="mobile"] .hudMiniBtn { width: 28px; height: 28px; font-size: 13px; }
+body[data-platform="mobile"] #minimap { width: 104px; height: 104px; }
+body[data-platform="mobile"] #worldPill { font-size: 8.5px; padding: 1px 6px; letter-spacing: 0.08em; }
+body[data-platform="mobile"] #envPill { font-size: 8.5px; padding: 1px 6px; }
+body[data-platform="mobile"] #abilities { left: max(10px, env(safe-area-inset-left)); bottom: max(8px, env(safe-area-inset-bottom)); gap: 8px; }
+body[data-platform="mobile"] .abSlot { width: 34px; height: 34px; }
+body[data-platform="mobile"] .abSlot svg { width: 17px; height: 17px; }
+body[data-platform="mobile"] .abKey { font-size: 8px; bottom: -9px; padding: 0 4px; }
+body[data-platform="mobile"] #hudBR { right: auto; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); text-align: center; }
+body[data-platform="mobile"] #weaponBox { align-items: center; gap: 2px; background: rgba(6,12,22,0.68); border: 1px solid rgba(90,170,220,0.35); border-radius: 8px; padding: 4px 10px; }
+body[data-platform="mobile"] #ammoNow { font-size: 20px; }
+body[data-platform="mobile"] #ammoSep { font-size: 15px; }
+body[data-platform="mobile"] #ammoRes { font-size: 13px; }
+body[data-platform="mobile"] #ammoBar { width: 112px; }
+body[data-platform="mobile"] #wpnName { font-size: 8.5px; }
+body[data-platform="mobile"] .nadeBox { font-size: 11px; padding: 2px 6px; }
+body[data-platform="mobile"] #weaponBox svg { width: 34px; height: 15px; }
+
+@media (max-width: 900px) {
+  .menuContent { left: 6vw; right: 6vw; top: 50%; max-width: 420px; }
+  .menuTitle { font-size: clamp(34px, 8vw, 56px); }
+  .menuButtons { max-width: 280px; gap: 6px; }
+  .menuButtons .btn { padding: 8px 14px; font-size: 11px; }
+  .storeLayout { grid-template-columns: 110px 1fr 180px; }
+  .storeShowcase { display: none; }
+  .charLayout { grid-template-columns: 135px 1fr 220px; }
+  .modalCard.cleanDash { padding: 14px; }
+  #fullMapWrap { height: min(58vh, 360px); }
+  .navTab { padding: 0 8px; font-size: 10px; }
+  .navLogo { font-size: 11px; }
+}
+@media (max-height: 460px) {
+  body[data-platform="mobile"] #missionBox { max-width: 175px; }
+  body[data-platform="mobile"] #minimap { width: 88px; height: 88px; }
+  body[data-platform="mobile"] #joyBase { width: 96px; height: 96px; left: 10px; bottom: 10px; }
+  body[data-platform="mobile"] .touchCluster { transform: scale(0.86); transform-origin: bottom right; }
+  #menu { align-items: center; }
+  .menuContent { top: 50%; gap: 6px; }
+  .menuTitle { font-size: 34px; line-height: 0.94; }
+  .menuButtons { flex-direction: row; flex-wrap: wrap; max-width: 480px; gap: 6px; }
+  .menuButtons .btn { width: auto; flex: 1 1 44%; padding: 7px 10px; font-size: 10px; }
+}
+
