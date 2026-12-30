@@ -263,7 +263,7 @@ export function createVehicleInstance(texBank, specId, custom = {}) {
 }
 
 /* Physics step for active player-driven vehicle */
-export function stepVehiclePhysics(v, dt, input, collideFn, nightFactor, rainWet = 0) {
+export function stepVehiclePhysics(v, dt, input, collideFn, nightFactor, rainWet = 0, groundFn = terrainHeight) {
   const { throttle, brake, steerIn, handbrake } = input;
   const sp = v.spec;
 
@@ -293,11 +293,11 @@ export function stepVehiclePhysics(v, dt, input, collideFn, nightFactor, rainWet
   v.yaw += v.steer * turnSpeed * dt;
   v.drifting = (handbrake || rainWet > 0.5) && Math.abs(v.speed) > 9 && Math.abs(steerIn) > 0.2;
 
-  // Translate & collide
+  // Translate & collide (skipping self, colliding solidly with rocks, trees, buildings, other vehicles & traffic!)
   const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
   const nx = v.pos.x + fx * v.speed * dt;
   const nz = v.pos.z + fz * v.speed * dt;
-  const [cx, cz] = collideFn(nx, nz, 1.45);
+  const [cx, cz] = collideFn(nx, nz, Math.max(sp.wid, sp.len * 0.52) * 0.72, { skipVehicle: v, y: v.pos.y });
   const hitWall = Math.hypot(cx - nx, cz - nz) > 0.08;
   if (hitWall) {
     if (Math.abs(v.speed) > 7) {
@@ -307,14 +307,14 @@ export function stepVehiclePhysics(v, dt, input, collideFn, nightFactor, rainWet
   }
 
   // Keep vehicle from diving deep into the river
-  if (isInWater(cx, cz) && terrainHeight(cx, cz) < WATER_Y - 0.8) {
+  if (isInWater(cx, cz) && groundFn(cx, cz) < WATER_Y - 0.8) {
     v.speed *= 0.82;
   }
 
   v.pos.x = cx; v.pos.z = cz;
-  const hC = terrainHeight(cx, cz);
-  const hF = terrainHeight(cx + fx * 1.6, cz + fz * 1.6);
-  const hR = terrainHeight(cx + fz * 0.9, cz - fx * 0.9);
+  const hC = groundFn(cx, cz);
+  const hF = groundFn(cx + fx * 1.6, cz + fz * 1.6);
+  const hR = groundFn(cx + fz * 0.9, cz - fx * 0.9);
   v.pos.y = hC;
 
   // Suspension pitch (squat on accel, dive on brake + terrain slope) & roll on cornering

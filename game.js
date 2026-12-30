@@ -7,6 +7,7 @@ import * as THREE from './lib/three.module.js';
 import { clamp, lerp, lerpAngle, wrapAngle, fmtDist } from './js/util.js';
 import {
   OVERLOOK_POS, CITADEL_CENTER, CITY_Y, WATER_Y, WORLD_LIMIT, BASE_ORIGIN,
+  PLAYER_SPAWN, VEHICLE_SPAWNS, MISSION_ANCHORS, POIS, ACTIVE_LAYOUT,
   terrainHeight, isInWater, isRoadSurface, riverDist, setActiveWorldBiome,
 } from './js/worldData.js';
 import { WORLDS, getWorldById } from './js/worlds.js';
@@ -39,7 +40,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.12, 3000);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.14, 4800);
 scene.add(camera);
 
 const settings = loadSettings();
@@ -280,28 +281,98 @@ function nextDialogueLine() {
 }
 $('dialogue').addEventListener('click', () => nextDialogueLine());
 
-/* ==================== 4. Solid Collision & Climbing Check ==================== */
-function collideXZ(nx, nz, radius = 0.58) {
+/* ==================== 4. Solid Zero-Glitch Collision (Rocks, Trees, Buildings, Vehicles OBB, Traffic OBB!) ==================== */
+function pushOutOBB(x, z, radius, cx, cz, yaw, hw, hd) {
+  const sin = Math.sin(-yaw), cos = Math.cos(-yaw);
+  const dx = x - cx, dz = z - cz;
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+  const hx = hw + radius, hz = hd + radius;
+  if (Math.abs(lx) < hx && Math.abs(lz) < hz) {
+    let nlx = lx, nlz = lz;
+    if (hx - Math.abs(lx) < hz - Math.abs(lz)) nlx = Math.sign(lx || 1) * hx;
+    else nlz = Math.sign(lz || 1) * hz;
+    const sw = Math.sin(yaw), cw = Math.cos(yaw);
+    return [cx + nlx * cw - nlz * sw, cz + nlx * sw + nlz * cw, true];
+  }
+  return [x, z, false];
+}
+
+function collideXZ(nx, nz, radius = 0.58, opts = null) {
   let x = clamp(nx, -WORLD_LIMIT, WORLD_LIMIT), z = clamp(nz, -WORLD_LIMIT, WORLD_LIMIT), hitWall = false;
+  let supportY = -1e9;
+  const py = opts?.y ?? player.pos.y;
+  const skipVeh = opts?.skipVehicle || null;
+  const checkHeight = opts?.y !== undefined || !opts?.isCamera;
+
   for (let pass = 0; pass < 2; pass++) {
+    // 1. Static buildings, cabins, fences, garages, Citadel, EXACT-radius boulders, tree trunks, landmarks & base
     for (const c of world.colliders) {
+      if (c.r !== undefined && c.r <= 0.001) continue;
       if (c.r !== undefined) {
         const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
-        if (d < c.r + radius) { const push = (c.r + radius) / (d || 0.001); x = c.x + dx * push; z = c.z + dz * push; hitWall = true; }
+        if (d < c.r + radius) {
+          if (checkHeight && c.topY !== undefined && py >= c.topY - 0.55) {
+            supportY = Math.max(supportY, c.topY);
+          } else {
+            const push = (c.r + radius) / (d || 0.001); x = c.x + dx * push; z = c.z + dz * push; hitWall = true;
+          }
+        }
       } else {
         const dx = x - c.x, dz = z - c.z, hx = c.hw + radius, hz = c.hd + radius;
         if (Math.abs(dx) < hx && Math.abs(dz) < hz) {
-          hitWall = true;
-          if (hx - Math.abs(dx) < hz - Math.abs(dz)) x = c.x + Math.sign(dx || 1) * hx;
-          else z = c.z + Math.sign(dz || 1) * hz;
+          if (checkHeight && c.topY !== undefined && py >= c.topY - 0.55) {
+            supportY = Math.max(supportY, c.topY);
+          } else {
+            hitWall = true;
+            if (hx - Math.abs(dx) < hz - Math.abs(dz)) x = c.x + Math.sign(dx || 1) * hx;
+            else z = c.z + Math.sign(dz || 1) * hz;
+          }
         }
       }
     }
+    // 2. Solid OBB collision against ALL 3 Hero Vehicles (zero clipping inside cars!)
+    if (!opts?.isCamera) {
+      for (const v of vehicles) {
+        if (v === skipVeh) continue;
+        const hw = (v.spec.wid || 2.0) * 0.5 + 0.08, hd = (v.spec.len || 4.6) * 0.5 + 0.08;
+        const top = v.pos.y + (v.spec.hgt || 1.4);
+        const [ox, oz, hit] = pushOutOBB(x, z, radius, v.pos.x, v.pos.z, v.yaw, hw, hd);
+        if (hit) {
+          if (checkHeight && py >= top - 0.45 && !skipVeh) supportY = Math.max(supportY, top);
+          else { x = ox; z = oz; hitWall = true; }
+        }
+      }
+      // 3. Solid OBB collision against ALL Autonomous Traffic Cars!
+      for (const tc of cityAI.traffic) {
+        const hw = (tc.spec?.wid || 1.9) * 0.5 + 0.08, hd = (tc.spec?.len || 4.5) * 0.5 + 0.08;
+        const [ox, oz, hit] = pushOutOBB(x, z, radius, tc.pos.x, tc.pos.z, tc.yaw, hw, hd);
+        if (hit) { x = ox; z = oz; hitWall = true; }
+      }
+    }
   }
-  return [x, z, hitWall];
+  return [x, z, hitWall, supportY];
 }
 
-/* ==================== 5. 10 Distinct Biome Worlds & Missions ==================== */
+function resolveSafeSpawn(tx, tz, radius = 0.65) {
+  let [x, z] = collideXZ(tx, tz, radius, { y: -999 });
+  return [x, safeGroundY(x, z), z];
+}
+
+/* ==================== 5. 10 Genuinely Unique 4km Biome Worlds & Missions ==================== */
+const BIOME_GRADES = {
+  vanguard:  { exposure: 1.18, sat: 1.14, contrast: 0.16, lift: [0.004, 0.006, 0.002], gain: [1.02, 1.01, 0.96] },
+  canyon:    { exposure: 1.20, sat: 1.22, contrast: 0.18, lift: [0.015, 0.004, 0.0],   gain: [1.06, 0.98, 0.90] },
+  frostpeak: { exposure: 1.16, sat: 1.06, contrast: 0.15, lift: [0.0, 0.008, 0.018],   gain: [0.96, 1.01, 1.06] },
+  monsoon:   { exposure: 1.22, sat: 1.04, contrast: 0.18, lift: [0.0, 0.008, 0.016],   gain: [0.94, 0.99, 1.05] },
+  verdant:   { exposure: 1.20, sat: 1.22, contrast: 0.16, lift: [0.002, 0.012, 0.004], gain: [0.98, 1.05, 0.94] },
+  caldera:   { exposure: 1.24, sat: 1.24, contrast: 0.22, lift: [0.018, 0.002, 0.0],   gain: [1.08, 0.94, 0.88] },
+  helios:    { exposure: 1.20, sat: 1.20, contrast: 0.18, lift: [0.016, 0.006, 0.0],   gain: [1.06, 0.96, 0.90] },
+  neon:      { exposure: 1.26, sat: 1.28, contrast: 0.22, lift: [0.008, 0.0, 0.022],   gain: [1.02, 0.96, 1.08] },
+  astraia:   { exposure: 1.16, sat: 0.92, contrast: 0.24, lift: [0.0, 0.002, 0.006],   gain: [0.98, 1.0, 1.03] },
+  voidrift:  { exposure: 1.26, sat: 1.25, contrast: 0.20, lift: [0.0, 0.014, 0.018],   gain: [0.94, 1.06, 1.06] },
+};
+
 function clearMissionEntities() {
   enemies.forEach((e) => scene.remove(e.group)); enemies = [];
   cpMeshes.forEach((m) => scene.remove(m.mesh)); cpMeshes = [];
@@ -309,12 +380,25 @@ function clearMissionEntities() {
   cpIdx = 0; cratesGot = 0; $('bossBarWrap').style.display = 'none';
 }
 
+function relocateVehiclesToWorld() {
+  VEHICLE_SPAWNS.forEach((sp) => {
+    const v = vehicles.find((x) => x.id === sp.id);
+    if (!v) return;
+    const vy = safeGroundY(sp.x, sp.z);
+    v.pos.set(sp.x, vy, sp.z); v.yaw = sp.yaw; v.speed = 0;
+    v.root.position.copy(v.pos); v.root.rotation.y = v.yaw;
+  });
+}
+
 function travelToWorld(worldId, quiet = false) {
   const wCfg = getWorldById(worldId);
   activeWorld = wCfg;
   setActiveWorldBiome(wCfg);
   world.applyWorldTheme(wCfg);
+  cityAI.rebuildForWorld(wCfg);
   mapSys.rebakeForWorld(wCfg);
+  relocateVehiclesToWorld();
+  if (BIOME_GRADES[wCfg.id]) hdr.setColorGrade(BIOME_GRADES[wCfg.id]);
   timeT = wCfg.defaultTime;
   settings.weatherMode = wCfg.defaultWeather;
   if (!player.visitedWorlds.includes(wCfg.id)) {
@@ -322,10 +406,16 @@ function travelToWorld(worldId, quiet = false) {
     if (player.visitedWorlds.length >= 3) unlockAch('world_3');
     if (player.visitedWorlds.length >= 10) unlockAch('world_10');
   }
-  player.pos.y = terrainHeight(player.pos.x, player.pos.z);
+  inVehicle = null; hero.group.visible = true;
+  const [sx, sy, sz] = resolveSafeSpawn(PLAYER_SPAWN.x, PLAYER_SPAWN.z);
+  player.pos.set(sx, sy, sz); player.vy = 0;
+  camYaw = PLAYER_SPAWN.yaw || 0; camPitch = -0.08;
+  mapSys.centerOn(sx, sz);
+  if (ACTIVE_LAYOUT?.citadelCenter) drLin.group.position.set(CITADEL_CENTER.x + 2.5, 11.58, CITADEL_CENTER.z + 1.5);
+  drLin.group.visible = !!ACTIVE_LAYOUT?.citadelCenter;
   $('worldPill').textContent = `${wCfg.name} · ${wCfg.realm}`;
   $('mapTitle').textContent = `${wCfg.name} — ${wCfg.realm} Map`;
-  if (!quiet) { banner(`${wCfg.name.toUpperCase()} — ${wCfg.realm.toUpperCase()}`); toast(`Biome loaded! Gravity ${(wCfg.gravity / 20 * 100).toFixed(0)}%`); Sfx.scan(); }
+  if (!quiet) { banner(`${wCfg.name.toUpperCase()} — ${wCfg.realm.toUpperCase()}`); toast(`4km Biome loaded! Gravity ${(wCfg.gravity / 20 * 100).toFixed(0)}%`); Sfx.scan(); }
 }
 
 function startMission(idx, keepPos = false) {
@@ -334,37 +424,38 @@ function startMission(idx, keepPos = false) {
   player.missionIdx = idx;
   if (!keepPos) {
     travelToWorld(m.worldId, true);
-    if (idx === 0) { player.pos.set(OVERLOOK_POS.x, terrainHeight(OVERLOOK_POS.x, OVERLOOK_POS.z), OVERLOOK_POS.z); camYaw = 0; camPitch = -0.10; }
-    else if (m.type === 'boss' || m.type === 'citadel_assault') { player.pos.set(0, terrainHeight(0, -102), -102); camYaw = 0; camPitch = 0.04; }
-    else if (m.type === 'checkpoints') { player.pos.set(6, CITY_Y, 28); camYaw = -Math.PI / 2; camPitch = -0.08; }
-    else { player.pos.set(0, CITY_Y, 20); camYaw = 0; camPitch = -0.06; }
     player.ammo = curWeaponSpec().mag;
   }
   inVehicle = null; hero.group.visible = true;
   $('weaponBox').style.display = 'flex'; $('speedoBox').style.display = 'none';
 
-  if (m.checkpoints) m.checkpoints.forEach((cp, i) => {
-    const grp = new THREE.Group(), y = terrainHeight(cp.x, cp.z);
+  // Use ACTIVE world's real spread-out MISSION_ANCHORS so nothing ever spawns underwater or in empty mountains!
+  const cps = m.checkpoints ? (MISSION_ANCHORS.checkpoints.length ? MISSION_ANCHORS.checkpoints : m.checkpoints) : null;
+  if (cps) cps.forEach((cp, i) => {
+    const grp = new THREE.Group(), y = safeGroundY(cp.x, cp.z);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.2, 22, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24c, transparent: true, opacity: i === 0 ? 0.14 : 0.06, side: THREE.DoubleSide, depthWrite: false }));
     beam.position.y = 13;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.25, 8, 28), new THREE.MeshBasicMaterial({ color: 0xffce44 }));
     ring.rotation.x = Math.PI / 2; ring.position.y = 0.25; grp.add(beam, ring); grp.position.set(cp.x, y, cp.z); scene.add(grp);
     cpMeshes.push({ x: cp.x, z: cp.z, mesh: grp, beam, done: false });
   });
-  if (m.crates) m.crates.forEach((cr) => {
-    const y = terrainHeight(cr.x, cr.z) + 0.9, grp = new THREE.Group();
+  const crs = m.crates ? (MISSION_ANCHORS.crates.length ? MISSION_ANCHORS.crates.slice(0, m.crates.length) : m.crates) : null;
+  if (crs) crs.forEach((cr) => {
+    const y = safeGroundY(cr.x, cr.z) + 0.9, grp = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x22384c, emissive: 0x2fd4ff, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.7 }));
     const gl = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBank.glowTex('rgba(56,216,255,1)', 64), transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
     gl.scale.set(3.8, 3.8, 1); grp.add(box, gl); grp.position.set(cr.x, y, cr.z); scene.add(grp);
     crateMeshes.push({ x: cr.x, z: cr.z, y, mesh: grp, done: false });
   });
-  if (m.spawns) m.spawns.forEach((sp) => {
+  if (m.spawns) m.spawns.forEach((sp, si) => {
+    const anchor = sp.kind === 'boss' ? MISSION_ANCHORS.boss : (MISSION_ANCHORS.spawns[si % Math.max(1, MISSION_ANCHORS.spawns.length)] || sp);
+    const sx = anchor.x + (si > 5 ? (si - 5) * 4 : 0), sz = anchor.z + (si > 5 ? 4 : 0);
     let e;
     if (sp.kind === 'sentinel') {
-      e = makeSentinel(texBank); const gy = terrainHeight(sp.x, sp.z) + 3.4;
-      e.group.position.set(sp.x, gy, sp.z); e.home = new THREE.Vector3(sp.x, gy, sp.z); e.patrolAng = Math.random() * 6.28;
+      e = makeSentinel(texBank); const gy = safeGroundY(sx, sz) + 3.8;
+      e.group.position.set(sx, gy, sz); e.home = new THREE.Vector3(sx, gy, sz); e.patrolAng = Math.random() * 6.28;
     } else {
-      e = makeEnemyHumanoid(texBank, sp.kind, sp.name, sp.hp); e.group.position.set(sp.x, terrainHeight(sp.x, sp.z), sp.z);
+      e = makeEnemyHumanoid(texBank, sp.kind, sp.name, sp.hp); e.group.position.set(sx, safeGroundY(sx, sz), sz);
     }
     scene.add(e.group); enemies.push(e);
   });
@@ -549,8 +640,21 @@ function useAbility(idx) {
 function toggleVehicle() {
   if (inVehicle) {
     const v = inVehicle; inVehicle = null; v.speed = 0;
-    const [cx, cz] = collideXZ(v.pos.x - Math.cos(v.yaw) * 2.5, v.pos.z + Math.sin(v.yaw) * 2.5, 0.6);
-    player.pos.set(cx, terrainHeight(cx, cz), cz); hero.group.visible = true;
+    const hw = (v.spec.wid || 2.0) * 0.5 + 0.95, hl = (v.spec.len || 4.6) * 0.5 + 0.95;
+    const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+    const cands = [
+      [v.pos.x - c * hw, v.pos.z + s * hw], // left door
+      [v.pos.x + c * hw, v.pos.z - s * hw], // right door
+      [v.pos.x - s * hl, v.pos.z - c * hl], // rear
+      [v.pos.x + s * hl, v.pos.z + c * hl], // front
+    ];
+    let ex = cands[0][0], ez = cands[0][1];
+    for (const [tx, tz] of cands) {
+      const [cx, cz, hit] = collideXZ(tx, tz, 0.62, { skipVehicle: null, y: v.pos.y });
+      if (!hit && !isInWater(cx, cz)) { ex = cx; ez = cz; break; }
+      ex = cx; ez = cz;
+    }
+    player.pos.set(ex, safeGroundY(ex, ez), ez); hero.group.visible = true;
     $('weaponBox').style.display = 'flex'; $('speedoBox').style.display = 'none'; toast('Exited ' + v.spec.name); Sfx.door(); return;
   }
   let best = null, bd = 6.5;
@@ -561,10 +665,12 @@ function toggleVehicle() {
   } else toast('No vehicle nearby', true);
 }
 function getNearestInteract() {
-  if (Math.hypot(player.pos.x - DR_LIN_POS.x, player.pos.z - DR_LIN_POS.z) < 8 && player.missionIdx === 3 && enemies.every((e) => e.dead)) return { kind: 'citadel_core', label: '[E] Sync Signal Core with Dr. Elena Lin' };
-  if (Math.hypot(player.pos.x - 32, player.pos.z - 12) < 11) return { kind: 'garage', label: '[E] Meridian Auto Garage' };
-  if (Math.hypot(player.pos.x - (-32), player.pos.z - (-41)) < 9) return { kind: 'clinic', label: '[E] Aegis Clinic — Full Heal' };
-  if (Math.hypot(player.pos.x - BASE_ORIGIN.x, player.pos.z - BASE_ORIGIN.z) < 12) return { kind: 'base', label: '[E] Manage Outpost Base' };
+  if (ACTIVE_LAYOUT?.citadelCenter && Math.hypot(player.pos.x - (CITADEL_CENTER.x + 2.5), player.pos.z - (CITADEL_CENTER.z + 1.5)) < 10 && player.missionIdx === 3 && enemies.every((e) => e.dead)) return { kind: 'citadel_core', label: '[E] Sync Signal Core with Dr. Elena Lin' };
+  for (const p of POIS) {
+    if (p.type === 'garage' && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 16) return { kind: 'garage', label: `[E] ${p.name}` };
+    if (p.type === 'clinic' && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 14) return { kind: 'clinic', label: `[E] ${p.name} — Full Heal` };
+  }
+  if (Math.hypot(player.pos.x - BASE_ORIGIN.x, player.pos.z - BASE_ORIGIN.z) < 14) return { kind: 'base', label: '[E] Manage Outpost Base' };
   if (!inVehicle) for (const v of vehicles) if (v.pos.distanceTo(player.pos) < 5.5) return { kind: 'veh', label: `[F] Drive ${v.spec.name}` };
   return null;
 }
@@ -583,8 +689,8 @@ function updateEnemiesAndMissions(dt) {
   if (boss) { $('bossBarWrap').style.display = 'block'; $('bossName').textContent = boss.name; $('bossFill').style.width = clamp((boss.hp / boss.maxHp) * 100, 0, 100) + '%'; }
   else $('bossBarWrap').style.display = 'none';
 
-  world.citadelDoorsOpen = Math.hypot(player.pos.x - CITADEL_CENTER.x, player.pos.z - (CITADEL_CENTER.z + 29)) < 16 && (alive.length === 0 || player.missionIdx !== 3);
-  if (inVehicle && Math.hypot(player.pos.x - 32, player.pos.z - (-50)) < 14) inVehicle.fuel = Math.min(100, inVehicle.fuel + dt * 35);
+  world.citadelDoorsOpen = !!ACTIVE_LAYOUT?.citadelCenter && Math.hypot(player.pos.x - CITADEL_CENTER.x, player.pos.z - (CITADEL_CENTER.z + 29)) < 16 && (alive.length === 0 || player.missionIdx !== 3);
+  if (inVehicle && POIS.some((p) => p.type === 'fuel' && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 18)) inVehicle.fuel = Math.min(100, inVehicle.fuel + dt * 35);
 
   // Passive Base Building Income & Med Bay Healing & Turret Defense!
   passiveTimer += dt;
@@ -770,7 +876,7 @@ function updatePlayer(dt) {
     stepVehiclePhysics(v, dt, {
       throttle: thrIn * nitroBoost, brake: brkIn,
       steerIn: strV, handbrake: !!keys.Space,
-    }, collideXZ, world.nightFactor, world.rainIntensity);
+    }, collideXZ, world.nightFactor, world.rainIntensity, safeGroundY);
     if (player.vehMods.includes('armor_car') && v.damage > prevDmg) v.damage = prevDmg + (v.damage - prevDmg) * 0.5;
     player.stats.distDriven += v.pos.distanceTo(prevPos);
     player.pos.copy(v.pos); player.yaw = v.yaw; player.speed = Math.abs(v.speed);
@@ -800,10 +906,10 @@ function updatePlayer(dt) {
   }
 
   player.speed = Math.hypot(vx, vz);
-  const [nx, nz, hitWall] = collideXZ(player.pos.x + vx * dt, player.pos.z + vz * dt, 0.58);
+  const [nx, nz, hitWall, supportY] = collideXZ(player.pos.x + vx * dt, player.pos.z + vz * dt, 0.58, { y: player.pos.y });
   player.pos.x = nx; player.pos.z = nz;
 
-  const exactBedY = safeGroundY(nx, nz);
+  const exactBedY = Math.max(safeGroundY(nx, nz), supportY > -1e8 ? supportY : -1e9);
   const swim = isInWater(nx, nz) && !activeWorld.lava && exactBedY < WATER_Y - 0.15;
   // Realistic swimming: buoyant float at the surface, hold Space to stroke up, crouch to dive; never clips below terrain!
   const swimDepth = player.crouch ? WATER_Y - 1.5 : (keys.Space ? WATER_Y - 0.06 : WATER_Y - 0.65);
@@ -890,7 +996,7 @@ function updateCamera(dt) {
     let cx = tgtX, cz = tgtZ;
     for (let s = 1; s <= 10; s++) {
       const f = s / 10, sx = lerp(player.pos.x, tgtX, f), sz = lerp(player.pos.z, tgtZ, f);
-      const [px, pz] = collideXZ(sx, sz, 0.5);
+      const [px, pz] = collideXZ(sx, sz, 0.5, { isCamera: true, y: player.pos.y + shoulderY });
       if (Math.hypot(px - sx, pz - sz) > 0.08) { const safe = Math.max(0.18, f - 0.1); cx = lerp(player.pos.x, tgtX, safe); cz = lerp(player.pos.z, tgtZ, safe); break; }
     }
     const cy = Math.max(player.pos.y + shoulderY + backY, safeGroundY(cx, cz) + 0.72);
@@ -1459,7 +1565,13 @@ function syncSettingsUI() {
   $('sQuality').value = settings.quality; $('sCam').value = camMode; $('sTime').value = settings.timeMode; $('sWeather').value = settings.weatherMode;
   $('sSens').value = settings.sens; $('sAutoAim').checked = !!settings.autoAim; $('sInvert').checked = settings.invertY;
   $('sSound').checked = settings.sound; $('sVol').value = settings.vol; $('sFps').checked = settings.showFps;
+  if ($('sPlanar')) $('sPlanar').checked = settings.planarRefl !== false;
+  if ($('sVolumetric')) $('sVolumetric').checked = settings.volumetric !== false;
+  if ($('sMotionBlur')) $('sMotionBlur').checked = settings.motionBlur !== false;
 }
+world.planarEnabled = settings.planarRefl !== false;
+hdr.setVolumetrics(settings.volumetric !== false);
+hdr.setMotionBlur(settings.motionBlur !== false);
 if ($('sPlatform')) $('sPlatform').onchange = (e) => setPlatform(e.target.value, true);
 $('sQuality').onchange = (e) => applyQuality(e.target.value);
 $('sCam').onchange = (e) => { camMode = e.target.value; settings.cam = camMode; saveSettings(settings); };
@@ -1470,6 +1582,9 @@ $('sAutoAim').onchange = (e) => { settings.autoAim = e.target.checked; saveSetti
 $('sInvert').onchange = (e) => { settings.invertY = e.target.checked; saveSettings(settings); };
 $('sSound').onchange = (e) => { settings.sound = e.target.checked; saveSettings(settings); Sfx.setVolume(settings.vol, settings.sound); };
 $('sVol').oninput = (e) => { settings.vol = parseFloat(e.target.value); saveSettings(settings); Sfx.setVolume(settings.vol, settings.sound); };
+if ($('sPlanar')) $('sPlanar').onchange = (e) => { settings.planarRefl = e.target.checked; world.planarEnabled = e.target.checked; saveSettings(settings); };
+if ($('sVolumetric')) $('sVolumetric').onchange = (e) => { settings.volumetric = e.target.checked; hdr.setVolumetrics(e.target.checked); saveSettings(settings); };
+if ($('sMotionBlur')) $('sMotionBlur').onchange = (e) => { settings.motionBlur = e.target.checked; hdr.setMotionBlur(e.target.checked); saveSettings(settings); };
 $('sFps').onchange = (e) => { settings.showFps = e.target.checked; saveSettings(settings); };
 
 /* Independent Multi-Touch Mobile Controls (move + 360° aim + full-auto fire simultaneously!) */
@@ -1629,11 +1744,18 @@ $('btnMenuSaves').onclick = () => openModal('modalSaves');
 $('btnMenuSettings').onclick = () => openModal('modalSettings');
 $('btnRespawn').onclick = () => { closeModal('modalDead'); player.hp = player.maxHp; player.stamina = 100; player.pos.set(OVERLOOK_POS.x, terrainHeight(OVERLOOK_POS.x, OVERLOOK_POS.z), OVERLOOK_POS.z); inVehicle = null; hero.group.visible = true; };
 
+let prevCamYaw = camYaw, prevCamPitch = camPitch;
+const renderFrame = () => {
+  hdr.setSunWorld(world.sunDir, world.sunColor, 1.0 - world.nightFactor * 0.72);
+  world.updateWaterReflection(renderer, scene, camera, settings.quality, isMobileMode());
+  hdr.render();
+};
+
 const clock = new THREE.Clock(); let autoSaveT = 0;
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), 0.05); const t = clock.elapsedTime;
-  if (openModalId === 'modalChar') { updateCamera(dt); hdr.render(); return; }
+  if (openModalId === 'modalChar') { updateCamera(dt); hdr.setMotionBlurVec(0, 0); hdr.render(); return; }
   if (!inGame || paused || openModalId) return;
   if (settings.timeMode === 'auto') timeT = (timeT + dt / 240) % 1;
   let wMode = settings.weatherMode;
@@ -1653,14 +1775,13 @@ function loop() {
   cityAI.update(dt, player.pos, world, alertPos);
   drLin.animate(dt, { speed: 0 }); om8.ring.rotation.z += dt * 1.4;
   const omTgt = new THREE.Vector3(player.pos.x + Math.cos(camYaw) * 1.15, player.pos.y + 2.35 + Math.sin(t * 2.4) * 0.12, player.pos.z - Math.sin(camYaw) * 1.15);
-  const [omx, omz] = collideXZ(omTgt.x, omTgt.z, 0.45);
+  const [omx, omz] = collideXZ(omTgt.x, omTgt.z, 0.45, { isCamera: true });
   om8.group.position.lerp(new THREE.Vector3(omx, Math.max(omTgt.y, terrainHeight(omx, omz) + 1.2), omz), Math.min(1, dt * 4));
   om8.group.lookAt(player.pos.x - Math.sin(camYaw) * 10, player.pos.y + 1.6, player.pos.z - Math.cos(camYaw) * 10);
 
-  // Grenade physics & AoE detonation
   for (let i = grenades.length - 1; i >= 0; i--) {
     const gr = grenades[i]; gr.t -= dt; gr.v.y -= 18 * dt; gr.mesh.position.addScaledVector(gr.v, dt);
-    const gy = terrainHeight(gr.mesh.position.x, gr.mesh.position.z) + 0.18;
+    const gy = safeGroundY(gr.mesh.position.x, gr.mesh.position.z) + 0.18;
     if (gr.mesh.position.y < gy) { gr.mesh.position.y = gy; gr.v.y = Math.abs(gr.v.y) * 0.35; gr.v.x *= 0.65; gr.v.z *= 0.65; }
     if (gr.t <= 0) {
       const blastR = 14 * (hasSkill('t_emp1') ? 1.35 : 1);
@@ -1678,29 +1799,44 @@ function loop() {
     if (eb.mesh.position.distanceTo(player.pos.clone().add(new THREE.Vector3(0, 1.2, 0))) < 1.35) { damagePlayer(eb.dmg || 9); scene.remove(eb.mesh); enemyBolts.splice(i, 1); continue; }
     if (eb.life <= 0) { scene.remove(eb.mesh); enemyBolts.splice(i, 1); }
   }
-  updateCamera(dt); hdr.render();
+  updateCamera(dt);
+  // Compute subtle camera-velocity directional motion blur vector (zero smear when standing still!)
+  const dyaw = wrapAngle(camYaw - prevCamYaw);
+  const dpitch = camPitch - prevCamPitch;
+  prevCamYaw = camYaw; prevCamPitch = camPitch;
+  const spdBlur = inVehicle ? clamp(Math.abs(inVehicle.speed) / 80, 0, 0.008) : 0;
+  hdr.setMotionBlurVec(clamp(dyaw * 0.25, -0.015, 0.015), clamp(-dpitch * 0.22 + spdBlur, -0.015, 0.015));
+  renderFrame();
   const wt = document.getElementById('waterTint'); if (wt) wt.style.display = (!inVehicle && !openModalId && camera.position.y < WATER_Y - 0.02) ? 'block' : 'none';
 }
 
 // Instant QA inspection hooks bypass loading/login cleanly!
 const qa = new URLSearchParams(location.search).get('qa');
+relocateVehiclesToWorld();
 mapSys.renderMinimap({ playerPos: player.pos, camYaw, vehicles, traffic: cityAI.traffic, shards: world.shards, enemies, missionTarget: getActiveTarget() });
 let qaFreeze = false;
+const qaPrep = () => { $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; };
 if (qa) {
   $('loadingScreen').style.display = 'none'; $('loginScreen').style.display = 'none';
   if (qa === 'menu') { $('menu').style.display = 'flex'; qaFreeze = true; }
   else if (qa === 'login') { $('loginScreen').style.display = 'flex'; qaFreeze = true; }
   else if (qa === 'loading') { $('loadingScreen').style.display = 'flex'; $('loadBarFill').style.width = '72%'; $('loadStatus').textContent = 'Loading 10 biome worlds... 72%'; qaFreeze = true; }
-  else if (qa === 'char') { startSession(true); $('dialogue').style.display = 'none'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; openModal('modalChar'); updateCamera(0.1); hdr.render(); }
+  else if (qa === 'char') { startSession(true); qaPrep(); openModal('modalChar'); updateCamera(0.1); hdr.render(); }
   else if (qa === 'store') { startSession(true); $('dialogue').style.display = 'none'; qaFreeze = true; openModal('modalStore'); }
   else if (qa === 'map_valley') { startSession(true); qaFreeze = true; openModal('modalMap'); }
   else if (qa === 'map_canyon') { startSession(true); travelToWorld('canyon', true); qaFreeze = true; openModal('modalMap'); }
   else if (qa === 'map_monsoon') { startSession(true); travelToWorld('monsoon', true); qaFreeze = true; openModal('modalMap'); }
-  else if (qa === 'mobile') { setPlatform('mobile'); startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; player.pos.set(0, safeGroundY(0, 128), 128); camYaw = 0; camPitch = -0.06; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
-  else if (qa === 'city') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; player.pos.set(0, safeGroundY(0, 122), 122); camYaw = 0; camPitch = -0.04; world.applyEnvironment(0.1, 1, player.pos, 0.04, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
-  else if (qa === 'canyon') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; travelToWorld('canyon', true); world.applyEnvironment(0.1, 1, player.pos, 0.54, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
-  else if (qa === 'frostpeak') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; travelToWorld('frostpeak', true); world.applyEnvironment(0.1, 1, player.pos, 0.36, 'fog'); updateCamera(1); updateHUD(0.1); hdr.render(); }
-  else if (qa === 'vista') { startSession(true); $('dialogue').style.display = 'none'; $('banner').style.opacity = '0'; $('lbTop').style.height = '0'; $('lbBot').style.height = '0'; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); hdr.render(); }
+  else if (qa === 'map_verdant') { startSession(true); travelToWorld('verdant', true); qaFreeze = true; openModal('modalMap'); }
+  else if (qa === 'map_caldera') { startSession(true); travelToWorld('caldera', true); qaFreeze = true; openModal('modalMap'); }
+  else if (qa === 'map_neon') { startSession(true); travelToWorld('neon', true); qaFreeze = true; openModal('modalMap'); }
+  else if (qa === 'vista') { startSession(true); qaPrep(); settings.timeMode = 'morning'; timeT = 0.42; player.pos.set(-10, safeGroundY(-10, 260), 260); camYaw = 0.08; camPitch = -0.09; world.applyEnvironment(0.1, 1, player.pos, 0.42, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'cabin') { startSession(true); qaPrep(); settings.timeMode = 'morning'; timeT = 0.44; player.pos.set(-28, safeGroundY(-28, 246), 246); camYaw = 0.2; camPitch = 0.02; world.applyEnvironment(0.1, 1, player.pos, 0.44, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'verdant') { startSession(true); qaPrep(); travelToWorld('verdant', true); settings.timeMode = 'morning'; timeT = 0.42; player.pos.set(-235, safeGroundY(-235, 392), 392); camYaw = -0.62; camPitch = -0.10; world.applyEnvironment(0.1, 1, player.pos, 0.42, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'canyon') { startSession(true); qaPrep(); travelToWorld('canyon', true); settings.timeMode = 'afternoon'; timeT = 0.54; world.applyEnvironment(0.1, 1, player.pos, 0.54, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'frostpeak') { startSession(true); qaPrep(); travelToWorld('frostpeak', true); settings.timeMode = 'morning'; timeT = 0.38; world.applyEnvironment(0.1, 1, player.pos, 0.38, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'night') { startSession(true); qaPrep(); settings.timeMode = 'night'; timeT = 0.02; player.pos.set(0, safeGroundY(0, -295), -295); camYaw = 0; camPitch = 0.04; world.applyEnvironment(0.1, 1, player.pos, 0.02, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'mobile') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'morning'; timeT = 0.44; player.pos.set(-10, safeGroundY(-10, 260), 260); camYaw = 0.08; camPitch = -0.08; world.applyEnvironment(0.1, 1, player.pos, 0.44, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'city') { startSession(true); qaPrep(); settings.timeMode = 'sunset'; timeT = 0.72; player.pos.set(0, safeGroundY(0, -295), -295); camYaw = 0; camPitch = 0.02; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
 } else {
   startLoadingSequence();
 }

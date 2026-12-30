@@ -8,7 +8,7 @@ export const MISSIONS = [
     id: 0, worldId: 'vanguard', diff: 'EASY', kind: 'MAIN STORY', spark: 250, gold: 500, xp: 220,
     title: 'The Drop',
     type: 'race_kill',
-    objective: 'Cross South Arch Bridge (0/3) & clear 4 Shamblers',
+    objective: 'Cross Pine River Bridge (0/3) & clear 4 Shamblers',
     checkpoints: [{ x: 0, z: 128 }, { x: 0, z: 72 }, { x: 0, z: 14 }],
     spawns: [
       { kind: 'shambler', x: -12, z: 2 }, { kind: 'shambler', x: 10, z: 4 },

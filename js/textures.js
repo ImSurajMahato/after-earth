@@ -156,13 +156,13 @@ export function createTextureBank(renderer) {
     g.strokeStyle = accent; g.lineWidth = 4; g.strokeRect(6, 6, 500, 116);
     g.fillStyle = accent; g.fillRect(6, 6, 12, 116);
     g.fillStyle = '#f2f6ff';
-    g.font = 'bold 46px "Segoe UI", system-ui, sans-serif';
+    g.font = 'bold 42px "Segoe UI", system-ui, sans-serif';
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(title, 260, subtitle ? 50 : 66);
+    g.fillText(title, 260, subtitle ? 50 : 66, 452);
     if (subtitle) {
       g.fillStyle = accent;
       g.font = '600 20px "Segoe UI", system-ui, sans-serif';
-      g.fillText(subtitle, 260, 92);
+      g.fillText(subtitle, 260, 92, 452);
     }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso; return t;
   };
@@ -368,17 +368,162 @@ export function createTextureBank(renderer) {
     return t;
   };
 
-  /* Dynamic Sky IBL Environment Map for real PBR reflections on glass skyscrapers, water, cars, and armor! */
+  /* Crisp earthy Forest Fern & Undergrowth alpha-cutout card (photoreal muted olive-moss tones!) */
+  bank.fernCard = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 256, 256);
+    for (let f = 0; f < 9; f++) {
+      const ang = (f - 4) * 0.24 + (f % 2 ? 0.04 : -0.04);
+      g.save();
+      g.translate(128, 254);
+      g.rotate(ang);
+      const len = 148 + (f % 3) * 28;
+      g.strokeStyle = '#222f18'; g.lineWidth = 2.6;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -len); g.stroke();
+      for (let y = 18; y < len - 8; y += 9) {
+        const u = y / len;
+        const w = (1 - u) * 22 + 3.5;
+        const shade = 0.58 + u * 0.42;
+        const rd = Math.round((42 + (f % 2) * 8) * shade);
+        const gr = Math.round((68 + (f % 3) * 6) * shade);
+        const bl = Math.round(28 * shade);
+        g.fillStyle = `rgba(${rd},${gr},${bl},0.96)`;
+        g.beginPath(); g.ellipse(-w * 0.52, -y, w * 0.62, 3.0, -0.38, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.ellipse(w * 0.52, -y, w * 0.62, 3.0, 0.38, 0, Math.PI * 2); g.fill();
+      }
+      g.restore();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+
+  /* Lush Broadleaf Tree Canopy alpha-cutout card (marshland & autumn alpine trees!) */
+  bank.broadleafCard = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 256, 256);
+    let sd = 42;
+    const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (let i = 0; i < 240; i++) {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.sqrt(rnd()) * 104;
+      const x = 128 + Math.cos(a) * r;
+      const y = 128 + Math.sin(a) * r;
+      const gr = 74 + Math.round(rnd() * 58);
+      const rd = 56 + Math.round(rnd() * 44);
+      const bl = 30 + Math.round(rnd() * 24);
+      g.fillStyle = `rgba(${rd},${gr},${bl},0.94)`;
+      g.beginPath();
+      g.ellipse(x, y, 6 + rnd() * 8, 3.5 + rnd() * 5, rnd() * Math.PI, 0, Math.PI * 2);
+      g.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+
+  /* Marsh Reeds / Cattails alpha card (wew1au.jpg pond banks!) */
+  bank.reedCard = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 128, 256);
+    for (let i = 0; i < 11; i++) {
+      const bx = 18 + i * 9 + Math.sin(i * 2.3) * 4;
+      const h = 155 + (i % 4) * 24;
+      const lean = (i - 5) * 3.8;
+      g.strokeStyle = i % 2 ? '#445226' : '#595f2e';
+      g.lineWidth = 3.5;
+      g.beginPath(); g.moveTo(bx, 254); g.quadraticCurveTo(bx + lean * 0.4, 254 - h * 0.5, bx + lean, 254 - h); g.stroke();
+      if (i % 3 === 1) {
+        g.fillStyle = '#402a1a';
+        g.beginPath(); g.ellipse(bx + lean * 0.85, 254 - h * 0.82, 4.2, 15, 0.08 * lean, 0, Math.PI * 2); g.fill();
+      }
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    return t;
+  })();
+
+  /* Natural Olive-Chartreuse Floating Duckweed / Lily-pad clusters (wew1au.jpg!) */
+  bank.duckweedTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 256, 256);
+    let sd = 99;
+    const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+    for (let i = 0; i < 200; i++) {
+      const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.72) * 108;
+      const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r;
+      const rad = 2.5 + rnd() * 8.5;
+      const shade = 0.62 + rnd() * 0.28;
+      g.fillStyle = `rgba(${Math.round(108 * shade)},${Math.round(126 * shade)},${Math.round(42 * shade)},${(0.72 + rnd() * 0.25).toFixed(2)})`;
+      g.beginPath(); g.ellipse(x, y, rad, rad * (0.65 + rnd() * 0.3), rnd() * 3, 0, Math.PI * 2); g.fill();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  })();
+
+  /* Timber Cabin Log PBR (horizontal stacked wood grain + normal + warm glowing window emissive!) */
+  bank.woodLog = (() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    const cn = document.createElement('canvas'); cn.width = 256; cn.height = 256;
+    const gn = cn.getContext('2d');
+    gn.fillStyle = 'rgb(128,128,255)'; gn.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 8; row++) {
+      const y = row * 32;
+      const lg = g.createLinearGradient(0, y, 0, y + 32);
+      const v = (row % 2) * 10 - 5;
+      lg.addColorStop(0.0, `rgb(${54 + v},${36 + v},${24 + v})`);
+      lg.addColorStop(0.25, `rgb(${118 + v},${82 + v},${52 + v})`);
+      lg.addColorStop(0.55, `rgb(${102 + v},${68 + v},${42 + v})`);
+      lg.addColorStop(0.88, `rgb(${58 + v},${38 + v},${24 + v})`);
+      lg.addColorStop(1.0, 'rgb(28,18,12)');
+      g.fillStyle = lg; g.fillRect(0, y, 256, 32);
+      // Grain lines
+      g.fillStyle = 'rgba(30,18,10,0.22)';
+      for (let k = 0; k < 6; k++) g.fillRect(0, y + 4 + k * 4.5, 256, 1.2);
+      // Curved horizontal normal map per log!
+      const ng = gn.createLinearGradient(0, y, 0, y + 32);
+      ng.addColorStop(0.0, 'rgb(128,62,210)');
+      ng.addColorStop(0.5, 'rgb(128,128,255)');
+      ng.addColorStop(1.0, 'rgb(128,196,210)');
+      gn.fillStyle = ng; gn.fillRect(0, y, 256, 32);
+    }
+    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = maxAniso;
+    const normalMap = new THREE.CanvasTexture(cn); normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping; normalMap.anisotropy = maxAniso;
+    return { map, normalMap };
+  })();
+
+  /* Soft Round Particle / Dust / Smoke / Firefly Sprite */
+  bank.sparkDot = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(32, 32, 1, 32, 32, 30);
+    rg.addColorStop(0.0, 'rgba(255,255,255,1)');
+    rg.addColorStop(0.35, 'rgba(255,255,255,0.65)');
+    rg.addColorStop(1.0, 'rgba(255,255,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+
+  /* Dynamic Day & Night HDRI Sky IBL Environment Map for real PBR reflections on glass, water, cars, and armor! */
   const pmrem = new THREE.PMREMGenerator(renderer);
   pmrem.compileEquirectangularShader();
   let envRT = null;
   let lastEnvKey = '';
 
-  bank.updateEnvironment = (topRGB, midRGB, horRGB, gndRGB, sunDir) => {
+  bank.updateEnvironment = (topRGB, midRGB, horRGB, gndRGB, sunDir, nightF = 0) => {
     const key = [
-      Math.round(topRGB[0] * 12), Math.round(topRGB[1] * 12),
-      Math.round(horRGB[0] * 12), Math.round(horRGB[1] * 12),
-      Math.round(sunDir.y * 8),
+      Math.round(topRGB[0] * 10), Math.round(topRGB[1] * 10),
+      Math.round(horRGB[0] * 10), Math.round(horRGB[1] * 10),
+      Math.round(sunDir.y * 6), Math.round(nightF * 6),
     ].join(',');
     if (key === lastEnvKey && envRT) return envRT.texture;
     lastEnvKey = key;
@@ -395,16 +540,39 @@ export function createTextureBank(renderer) {
     grd.addColorStop(0.32, cMid);
     grd.addColorStop(0.50, cHor);
     grd.addColorStop(0.54, cGnd);
-    grd.addColorStop(1.0, 'rgb(18,22,26)');
+    grd.addColorStop(1.0, 'rgb(14,18,22)');
     g.fillStyle = grd; g.fillRect(0, 0, 256, 128);
 
-    // Bright solar glint lobe for razor metallic/glass specular highlights
+    // Night HDRI Milky Way + crisp star specular dots!
+    if (nightF > 0.25) {
+      g.save();
+      g.globalAlpha = Math.min(1, (nightF - 0.2) * 1.15);
+      const mw = g.createLinearGradient(40, 0, 220, 64);
+      mw.addColorStop(0, 'rgba(60,90,150,0)');
+      mw.addColorStop(0.5, 'rgba(95,120,195,0.42)');
+      mw.addColorStop(1, 'rgba(60,90,150,0)');
+      g.fillStyle = mw; g.fillRect(0, 0, 256, 62);
+      g.fillStyle = 'rgba(220,238,255,0.92)';
+      for (let i = 0; i < 65; i++) {
+        const sx = (i * 97) % 256, sy = (i * 37) % 58;
+        g.fillRect(sx, sy, (i % 7 === 0) ? 2 : 1, (i % 7 === 0) ? 2 : 1);
+      }
+      g.restore();
+    }
+
+    // Bright solar/lunar glint lobe for razor metallic/glass specular highlights
     const sx = ((Math.atan2(sunDir.x, sunDir.z) / (Math.PI * 2)) + 0.5) * 256;
     const sy = (0.5 - Math.asin(Math.max(-1, Math.min(1, sunDir.y))) / Math.PI) * 128;
     const sg = g.createRadialGradient(sx, sy, 2, sx, sy, 36);
-    sg.addColorStop(0, 'rgba(255,248,225,1)');
-    sg.addColorStop(0.25, 'rgba(255,205,140,0.6)');
-    sg.addColorStop(1, 'rgba(255,180,100,0)');
+    if (nightF > 0.55) {
+      sg.addColorStop(0, 'rgba(220,236,255,0.95)');
+      sg.addColorStop(0.28, 'rgba(130,170,230,0.48)');
+      sg.addColorStop(1, 'rgba(80,120,180,0)');
+    } else {
+      sg.addColorStop(0, 'rgba(255,248,225,1)');
+      sg.addColorStop(0.25, 'rgba(255,205,140,0.6)');
+      sg.addColorStop(1, 'rgba(255,180,100,0)');
+    }
     g.fillStyle = sg; g.fillRect(0, 0, 256, 128);
 
     const eq = new THREE.CanvasTexture(c);

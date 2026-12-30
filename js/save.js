@@ -19,9 +19,12 @@ export function loadSettings() {
       timeMode: 'auto',
       autoAim: true,
       platform: '',
+      planarRefl: true,
+      volumetric: true,
+      motionBlur: true,
     }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
   } catch (e) {
-    return { sens: 1, invertY: false, sound: true, vol: 0.55, quality: 'high', cam: 'tpp', showFps: false, weatherMode: 'auto', timeMode: 'auto', autoAim: true, platform: '' };
+    return { sens: 1, invertY: false, sound: true, vol: 0.55, quality: 'high', cam: 'tpp', showFps: false, weatherMode: 'auto', timeMode: 'auto', autoAim: true, platform: '', planarRefl: true, volumetric: true, motionBlur: true };
   }
 }
 
