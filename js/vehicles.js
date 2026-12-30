@@ -32,18 +32,18 @@ export function createVehicleMesh(texBank, spec, custom = {}, withSpotLight = tr
   root.add(bodyPivot);
 
   const paintHex = custom.color ?? spec.color;
-  const paintMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5,
-    color: paintHex, roughness: 0.22, metalness: 0.72,
-    normalMap: texBank.brushedMetalNrm, normalScale: new THREE.Vector2(0.18, 0.18),
+  const paintMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.26,
+    color: paintHex, roughness: 0.38, metalness: 0.46,
+    normalMap: texBank.brushedMetalNrm, normalScale: new THREE.Vector2(0.14, 0.14),
   });
-  const trimMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x16191f, roughness: 0.55, metalness: 0.35 });
-  const glassMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x111a26, roughness: 0.06, metalness: 0.92, transparent: true, opacity: 0.58 });
-  const tireMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: 0x15171c, roughness: 0.88, metalness: 0.04, map: texBank.tireTex });
-  const rimMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.5, color: custom.rimColor ?? 0xb8c0cc, roughness: 0.22, metalness: 0.9 });
+  const trimMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.24, color: 0x16191f, roughness: 0.62, metalness: 0.28 });
+  const glassMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.30, color: 0x142232, roughness: 0.20, metalness: 0.34, transparent: true, opacity: 0.80 });
+  const tireMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.22, color: 0x15171c, roughness: 0.90, metalness: 0.04, map: texBank.tireTex });
+  const rimMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.42, color: custom.rimColor ?? 0xb8c0cc, roughness: 0.28, metalness: 0.82 });
   const headMat = new THREE.MeshBasicMaterial({ color: custom.headlightColor ?? 0xfff5dc });
-  const brakeMat = new THREE.MeshBasicMaterial({ color: 0x4a0c12 });
-  const indLMat = new THREE.MeshBasicMaterial({ color: 0x3b2a08 });
-  const indRMat = new THREE.MeshBasicMaterial({ color: 0x3b2a08 });
+  const brakeMat = new THREE.MeshBasicMaterial({ color: 0xc81e28 });
+  const indLMat = new THREE.MeshBasicMaterial({ color: 0x5c3c08 });
+  const indRMat = new THREE.MeshBasicMaterial({ color: 0x5c3c08 });
 
   const { len, wid, hgt, wheelR, wheelW, groundClear } = spec;
 
@@ -86,55 +86,103 @@ export function createVehicleMesh(texBank, spec, custom = {}, withSpotLight = tr
   chassis.castShadow = true; chassis.receiveShadow = true;
   bodyPivot.add(chassis);
 
-  // Dark splitter / lower rocker skirts / grille
-  const skirt = new THREE.Mesh(new THREE.BoxGeometry(wid + 0.04, 0.14, len - 0.3), trimMat);
+  // Outer bounds of beveled chassis: X in ±(wid*0.5+0.02), Z in ±(hl+0.07)
+  const frontZ = hl + 0.075;
+  const rearZ = -hl - 0.075;
+
+  // Dark splitter / lower rocker skirts / front & rear bumpers / grille
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(wid + 0.08, 0.14, len - 0.25), trimMat);
   skirt.position.y = groundClear + 0.06; bodyPivot.add(skirt);
-  const grille = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.62, 0.24, 0.08), trimMat);
-  grille.position.set(0, groundClear + 0.32, hl + 0.02); bodyPivot.add(grille);
+  const fBump = new THREE.Mesh(new THREE.BoxGeometry(wid + 0.08, 0.22, 0.12), trimMat);
+  fBump.position.set(0, groundClear + 0.16, frontZ); bodyPivot.add(fBump);
+  const rBump = new THREE.Mesh(new THREE.BoxGeometry(wid + 0.08, 0.24, 0.14), trimMat);
+  rBump.position.set(0, groundClear + 0.18, rearZ); bodyPivot.add(rBump);
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.62, 0.24, 0.06), trimMat);
+  grille.position.set(0, groundClear + 0.42, frontZ + 0.02); bodyPivot.add(grille);
 
-  // Recessed glossy reflective cabin greenhouse windows
-  const winW = wid * 0.84, winL = spec.id === 'atlas' ? len * 0.56 : len * 0.42;
-  const winY = groundClear + (hgt - groundClear) * 0.72;
-  const winMesh = new THREE.Mesh(new THREE.BoxGeometry(winW, (hgt - groundClear) * 0.42, winL), glassMat);
-  winMesh.position.set(0, winY, spec.id === 'atlas' ? -0.35 : -0.18);
-  bodyPivot.add(winMesh);
+  // Clearly visible dark-tinted greenhouse windows proud of the beveled chassis!
+  const winW = wid + 0.062;
+  const winL = spec.id === 'atlas' ? len * 0.56 : len * 0.40;
+  const winY = spec.id === 'atlas' ? (groundClear + 0.96 + hgt - 0.08) * 0.5 : groundClear + (hgt - groundClear) * 0.72;
+  const winH = spec.id === 'atlas' ? (hgt - groundClear - 1.02) * 0.88 : (hgt - groundClear) * 0.36;
+  const cabinZ0 = spec.id === 'atlas' ? -0.58 : -0.26;
+  const sideWin = new THREE.Mesh(new THREE.BoxGeometry(winW, Math.max(0.28, winH), winL), glassMat);
+  sideWin.position.set(0, winY, cabinZ0);
+  bodyPivot.add(sideWin);
+  // Dark center B-pillar divider for crisp SUV/Sedan side profile
+  const pillar = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.015, Math.max(0.30, winH) + 0.02, 0.12), trimMat);
+  pillar.position.set(0, winY, cabinZ0 + 0.08);
+  bodyPivot.add(pillar);
 
-  // Class-specific exterior details
-  if (spec.id === 'apex') {
-    // Rear carbon GT wing + side air intakes
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(wid + 0.06, 0.06, 0.34), trimMat);
-    wing.position.set(0, hgt - 0.04, -hl + 0.18); wing.castShadow = true; bodyPivot.add(wing);
+  if (spec.id === 'atlas') {
+    // Dedicated rear tailgate tinted glass + wiper + roof rack + skid bar!
+    const rWin = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.78, 0.44, 0.06), glassMat);
+    rWin.position.set(0, hgt - 0.28, rearZ + 0.18);
+    rWin.rotation.x = 0.42;
+    bodyPivot.add(rWin);
+    const fWin = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.78, 0.52, 0.06), glassMat);
+    fWin.position.set(0, hgt - 0.28, hl * 0.27 + 0.08);
+    fWin.rotation.x = -0.62;
+    bodyPivot.add(fWin);
+    const rBar = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.72, 0.06, 0.06), trimMat);
+    rBar.position.set(0, groundClear + 0.66, rearZ - 0.01);
+    bodyPivot.add(rBar);
+    const bull = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.76, 0.34, 0.14), trimMat);
+    bull.position.set(0, groundClear + 0.40, frontZ + 0.08); bodyPivot.add(bull);
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.74, 0.07, 2.1), trimMat);
+    rack.position.set(0, hgt + 0.14, -0.45); bodyPivot.add(rack);
+    for (const sx of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.10, 2.2), trimMat);
+      rail.position.set(sx * wid * 0.36, hgt + 0.09, -0.45); bodyPivot.add(rail);
+    }
+    const spare = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 16), tireMat);
+    spare.rotation.x = Math.PI / 2;
+    spare.position.set(0, groundClear + 0.56, rearZ - 0.07);
+    bodyPivot.add(spare);
+    const spareHub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.20, 12), rimMat);
+    spareHub.rotation.x = Math.PI / 2;
+    spareHub.position.set(0, groundClear + 0.56, rearZ - 0.07);
+    bodyPivot.add(spareHub);
+  } else if (spec.id === 'apex') {
+    const rWin = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.74, 0.46, 0.05), glassMat);
+    rWin.position.set(0, hgt - 0.20, -hl * 0.72); rWin.rotation.x = 1.05; bodyPivot.add(rWin);
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(wid + 0.08, 0.06, 0.34), trimMat);
+    wing.position.set(0, hgt - 0.02, -hl + 0.16); wing.castShadow = true; bodyPivot.add(wing);
     for (const sx of [-0.55, 0.55]) {
       const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.28, 0.14), trimMat);
-      p.position.set(sx, hgt - 0.20, -hl + 0.22); bodyPivot.add(p);
+      p.position.set(sx, hgt - 0.18, -hl + 0.20); bodyPivot.add(p);
     }
-  } else if (spec.id === 'atlas') {
-    // Front bull-bar + roof expedition rack + light bar
-    const bull = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.76, 0.38, 0.16), trimMat);
-    bull.position.set(0, groundClear + 0.42, hl + 0.1); bodyPivot.add(bull);
-    const rack = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.72, 0.08, 2.0), trimMat);
-    rack.position.set(0, hgt + 0.12, -0.45); bodyPivot.add(rack);
+  } else {
+    const rWin = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.74, 0.44, 0.05), glassMat);
+    rWin.position.set(0, hgt - 0.22, -hl * 0.68); rWin.rotation.x = 0.88; bodyPivot.add(rWin);
   }
 
-  // Headlights, Brake Lights & Turn Indicators
+  // Headlights, Brake/Tail Lights, Rear Light Bar & Front/Rear Turn Indicators (proud outside bevel!)
   for (const sx of [-1, 1]) {
-    const hlM = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.12, 0.08), headMat);
-    hlM.position.set(sx * (wid * 0.33), groundClear + 0.46, hl + 0.02);
+    const hlM = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.06), headMat);
+    hlM.position.set(sx * (wid * 0.33), groundClear + 0.46, frontZ + 0.02);
     bodyPivot.add(hlM);
 
-    const tlM = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.08), brakeMat);
-    tlM.position.set(sx * (wid * 0.32), groundClear + 0.50, -hl - 0.02);
+    const tlM = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.13, 0.07), brakeMat);
+    tlM.position.set(sx * (wid * 0.32), groundClear + (spec.id === 'atlas' ? 0.70 : 0.50), rearZ - 0.01);
     bodyPivot.add(tlM);
 
-    const indM = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.09), sx < 0 ? indLMat : indRMat);
-    indM.position.set(sx * (wid * 0.44), groundClear + 0.44, hl + 0.01);
+    const indM = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.06), sx < 0 ? indLMat : indRMat);
+    indM.position.set(sx * (wid * 0.44), groundClear + 0.44, frontZ + 0.015);
     bodyPivot.add(indM);
+
+    const indR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.07), sx < 0 ? indLMat : indRMat);
+    indR.position.set(sx * (wid * 0.44), groundClear + (spec.id === 'atlas' ? 0.54 : 0.38), rearZ - 0.01);
+    bodyPivot.add(indR);
   }
+  const tailStrip = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.54, 0.04, 0.05), brakeMat);
+  tailStrip.position.set(0, groundClear + (spec.id === 'atlas' ? 0.70 : 0.50), rearZ - 0.01);
+  bodyPivot.add(tailStrip);
 
   /* ---- Part-by-part exterior + interior detail package ---- */
   const cabinZ = spec.id === 'atlas' ? -0.35 : -0.18;
-  const intMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.4, color: 0x24262c, roughness: 0.9 });
-  const intTrim = new THREE.MeshStandardMaterial({ envMapIntensity: 0.4, color: 0x3a3f47, roughness: 0.55, metalness: 0.5 });
+  const intMat = new THREE.MeshStandardMaterial({ envMapIntensity: 0.25, color: 0x24262c, roughness: 0.9 });
+  const intTrim = new THREE.MeshStandardMaterial({ envMapIntensity: 0.3, color: 0x3a3f47, roughness: 0.55, metalness: 0.45 });
   for (const sx of [-1, 1]) {
     // wing mirror on an arm
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.04), trimMat);
@@ -145,24 +193,24 @@ export function createVehicleMesh(texBank, spec, custom = {}, withSpotLight = tr
     mir.castShadow = true; bodyPivot.add(mir);
     // door seam + handle
     const seam = new THREE.Mesh(new THREE.BoxGeometry(0.012, hgt * 0.34, 0.03), trimMat);
-    seam.position.set(sx * (wid * 0.5 + 0.005), groundClear + hgt * 0.36, cabinZ - 0.12);
+    seam.position.set(sx * (wid * 0.5 + 0.025), groundClear + hgt * 0.36, cabinZ - 0.12);
     bodyPivot.add(seam);
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.032, 0.15), intTrim);
-    handle.position.set(sx * (wid * 0.49), winY - 0.24, cabinZ + 0.02);
+    handle.position.set(sx * (wid * 0.5 + 0.018), winY - 0.24, cabinZ + 0.02);
     bodyPivot.add(handle);
     // exhaust tip
-    const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.15, 10), rimMat);
+    const ex = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.16, 10), rimMat);
     ex.rotation.x = Math.PI / 2;
-    ex.position.set(sx * (spec.id === 'apex' ? 0.3 : 0.36), groundClear + 0.12, -hl + 0.05);
+    ex.position.set(sx * (spec.id === 'apex' ? 0.34 : 0.44), groundClear + 0.14, rearZ - 0.02);
     bodyPivot.add(ex);
   }
-  // rear license plate
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.13, 0.025), new THREE.MeshStandardMaterial({ envMapIntensity: 0.4, color: 0xf1f1ea, roughness: 0.62 }));
-  plate.position.set(0, groundClear + 0.30, -hl - 0.035);
+  // rear license plate (proud of rear bumper/tailgate!)
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.03), new THREE.MeshStandardMaterial({ envMapIntensity: 0.25, color: 0xf1f1ea, roughness: 0.65 }));
+  plate.position.set(0, groundClear + 0.24, rearZ - 0.075);
   bodyPivot.add(plate);
   // roof antenna
   const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.02, 0.26, 6), trimMat);
-  ant.position.set(-wid * 0.26, hgt + 0.11, cabinZ - 0.3);
+  ant.position.set(-wid * 0.26, hgt + 0.14, cabinZ - 0.3);
   bodyPivot.add(ant);
   // full interior visible through the glass: seats, dashboard, steering wheel, center console
   for (const sx of [-1, 1]) {
@@ -314,12 +362,14 @@ export function stepVehiclePhysics(v, dt, input, collideFn, nightFactor, rainWet
   v.pos.x = cx; v.pos.z = cz;
   const hC = groundFn(cx, cz);
   const hF = groundFn(cx + fx * 1.6, cz + fz * 1.6);
+  const hB = groundFn(cx - fx * 1.6, cz - fz * 1.6);
   const hR = groundFn(cx + fz * 0.9, cz - fx * 0.9);
+  const hL = groundFn(cx - fz * 0.9, cz + fx * 0.9);
   v.pos.y = hC;
 
   // Suspension pitch (squat on accel, dive on brake + terrain slope) & roll on cornering
-  const slopePitch = -Math.atan2(hF - hC, 1.6);
-  const slopeRoll = Math.atan2(hR - hC, 0.9);
+  const slopePitch = clamp(-Math.atan2(hF - hB, 3.2), -0.26, 0.26);
+  const slopeRoll = clamp(Math.atan2(hR - hL, 1.8), -0.22, 0.22);
   const dynPitch = (throttle > 0 ? -0.045 : brake > 0 && v.speed > 1 ? 0.065 : 0);
   const dynRoll = -v.steer * Math.min(1, Math.abs(v.speed) / 14) * 0.09;
   v.pitch = lerp(v.pitch, slopePitch + dynPitch, Math.min(1, dt * 8));
@@ -351,7 +401,7 @@ export function stepVehiclePhysics(v, dt, input, collideFn, nightFactor, rainWet
   const hlOn = v.headlightsOn || nightFactor > 0.35;
   if (v.headSpot) v.headSpot.intensity = hlOn ? 2.6 : 0;
   v.headMat.color.setHex(hlOn ? v.custom.headlightColor : 0x565a62);
-  v.brakeMat.color.setHex((brake > 0 || handbrake) ? 0xff1e2f : 0x520b12);
+  v.brakeMat.color.setHex((brake > 0 || handbrake) ? 0xff1e2f : 0xc81e28);
   const blink = (performance.now() % 650) < 340;
   v.indLMat.color.setHex(v.indicator === -1 && blink ? 0xffaa1a : 0x3b2a08);
   v.indRMat.color.setHex(v.indicator === 1 && blink ? 0xffaa1a : 0x3b2a08);

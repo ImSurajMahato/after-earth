@@ -141,8 +141,29 @@ export function buildCityAI(scene, texBank) {
       const d = Math.hypot(dx, dz);
       if (d < 1.2) { p.wp = (p.wp + 1) % p.path.length; if (Math.random() < 0.25 && p.panicT <= 0) p.waitT = 1.8 + Math.random() * 2.8; continue; }
       const spd = p.baseSpeed * (p.panicT > 0 ? 2.4 : rain > 0.3 ? 1.55 : 1.0);
-      p.pos.x += (dx / d) * spd * dt; p.pos.z += (dz / d) * spd * dt;
-      p.pos.y = terrainHeight(p.pos.x, p.pos.z) + 0.08;
+      let nx = p.pos.x + (dx / d) * spd * dt;
+      let nz = p.pos.z + (dz / d) * spd * dt;
+      const ny = terrainHeight(nx, nz);
+      const curY = p.pos.y;
+      const blockedSlope = Math.abs(ny - curY) > 1.4 || ny < 1.85;
+      let blockedWall = false;
+      if (world?.colliders) {
+        for (const c of world.colliders) {
+          if (c.r !== undefined) {
+            if (Math.hypot(nx - c.x, nz - c.z) < c.r + 0.65) { blockedWall = true; break; }
+          } else if (Math.abs(nx - c.x) < c.hw + 0.65 && Math.abs(nz - c.z) < c.hd + 0.65) {
+            blockedWall = true; break;
+          }
+        }
+      }
+      if (blockedSlope || blockedWall) {
+        p.wp = (p.wp + 1) % p.path.length;
+        p.waitT = 0.6;
+        p.rig.animate(dt, { speed: 0 });
+        continue;
+      }
+      p.pos.x = nx; p.pos.z = nz;
+      p.pos.y = ny + 0.04;
       p.rig.group.rotation.y = lerpAngle(p.rig.group.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 7));
       p.rig.animate(dt, { speed: spd, sprint: p.panicT > 0 });
     }

@@ -7,8 +7,8 @@ import * as THREE from './lib/three.module.js';
 import { clamp, lerp, lerpAngle, wrapAngle, fmtDist } from './js/util.js';
 import {
   OVERLOOK_POS, CITADEL_CENTER, CITY_Y, WATER_Y, WORLD_LIMIT, BASE_ORIGIN,
-  PLAYER_SPAWN, VEHICLE_SPAWNS, MISSION_ANCHORS, POIS, ACTIVE_LAYOUT,
-  terrainHeight, isInWater, isRoadSurface, riverDist, setActiveWorldBiome,
+  PLAYER_SPAWN, VEHICLE_SPAWNS, MISSION_ANCHORS, POIS, ACTIVE_LAYOUT, CITY_BUILDINGS,
+  terrainHeight, isInWater, isRoadSurface, riverDist, pondDist, setActiveWorldBiome,
 } from './js/worldData.js';
 import { WORLDS, getWorldById } from './js/worlds.js';
 import {
@@ -126,6 +126,21 @@ function setPlatform(mode, notify = false) {
   applyQuality(settings.quality);
   if (notify) toast(platformMode === 'mobile' ? 'Mobile Touch Controls ON' : 'PC Keyboard + Mouse ON');
 }
+function enterMobileFullscreenLandscape() {
+  if (!isMobileMode()) return;
+  try {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      const p = req.call(el, { navigationUI: 'hide' });
+      if (p && typeof p.then === 'function') {
+        p.then(() => { try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch (e) {} }).catch(() => {});
+      }
+    } else {
+      try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch (e) {}
+    }
+  } catch (e) {}
+}
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); applyQuality(settings.quality); });
 applyQuality(settings.quality);
 
@@ -139,7 +154,9 @@ charTurntableHero = makeHeroRig(texBank, heroLook);
 charTurntableHero.group.position.set(0, 0.01, 0);
 charStage.add(charTurntableHero.group);
 
-const om8 = makeOM8(texBank); scene.add(om8.group);
+const om8 = makeOM8(texBank);
+om8.group.visible = !!settings.showDrone;
+scene.add(om8.group);
 const drLin = makeDrLin(texBank); drLin.group.position.set(DR_LIN_POS.x, DR_LIN_POS.y, DR_LIN_POS.z); scene.add(drLin.group);
 
 const vehicles = [
@@ -179,7 +196,7 @@ function spawnSparkBurst(pos, color = 0xffcf70, count = 8) {
 /* ==================== 3. Player Progression, Dual Currency, Skills, Base & Stats ==================== */
 const player = {
   pos: new THREE.Vector3(OVERLOOK_POS.x, terrainHeight(OVERLOOK_POS.x, OVERLOOK_POS.z), OVERLOOK_POS.z),
-  yaw: Math.PI, vy: 0, onGround: true, climbing: false,
+  yaw: Math.PI, vy: 0, onGround: true, climbing: false, airPeakY: OVERLOOK_POS.y, wasInWater: false,
   hp: 110, maxHp: 110, stamina: 100,
   level: 1, xp: 0, xpNext: 220, skillPoints: 1,
   spark: 500, gold: 1200,
@@ -406,15 +423,21 @@ function travelToWorld(worldId, quiet = false) {
     if (player.visitedWorlds.length >= 3) unlockAch('world_3');
     if (player.visitedWorlds.length >= 10) unlockAch('world_10');
   }
-  inVehicle = null; hero.group.visible = true;
+  inVehicle = null; document.body.dataset.driving = '0'; hero.group.visible = true;
   const [sx, sy, sz] = resolveSafeSpawn(PLAYER_SPAWN.x, PLAYER_SPAWN.z);
-  player.pos.set(sx, sy, sz); player.vy = 0;
+  player.pos.set(sx, sy, sz); player.vy = 0; player.airPeakY = sy; player.onGround = true; player.wasInWater = false;
   camYaw = PLAYER_SPAWN.yaw || 0; camPitch = -0.08;
   mapSys.centerOn(sx, sz);
   if (ACTIVE_LAYOUT?.citadelCenter) drLin.group.position.set(CITADEL_CENTER.x + 2.5, 11.58, CITADEL_CENTER.z + 1.5);
   drLin.group.visible = !!ACTIVE_LAYOUT?.citadelCenter;
   $('worldPill').textContent = `${wCfg.name} · ${wCfg.realm}`;
   $('mapTitle').textContent = `${wCfg.name} — ${wCfg.realm} Map`;
+  const curM = MISSIONS[player.missionIdx];
+  if (curM) {
+    $('missionObj').textContent = curM.worldId === wCfg.id
+      ? curM.objective
+      : `Explore ${wCfg.name} · ${POIS[0]?.name || 'Reach Beacon'}`;
+  }
   if (!quiet) { banner(`${wCfg.name.toUpperCase()} — ${wCfg.realm.toUpperCase()}`); toast(`4km Biome loaded! Gravity ${(wCfg.gravity / 20 * 100).toFixed(0)}%`); Sfx.scan(); }
 }
 
@@ -526,7 +549,8 @@ function fireWeapon() {
   player.shootCd = ws.rate;
   if (ws.style !== 'blade') player.ammo--;
   player.recoil = 1.0; player.muzzleT = 0.05;
-  Sfx.shot(ws.style === 'plasma' ? 'emp' : 'rifle');
+  const sfxKind = ws.style === 'blade' ? 'blade' : ws.style === 'plasma' ? 'plasma' : ws.style === 'sniper' ? 'sniper' : ws.style === 'shotgun' ? 'shotgun' : ws.style === 'smg' ? 'smg' : (ws.id === 'ak47' || ws.style === 'ak47') ? 'ak47' : 'rifle';
+  Sfx.shot(sfxKind);
   alertPos = player.pos.clone(); alertTimer = 1.2;
   hero.setRifleEquipped(true);
 
@@ -601,7 +625,7 @@ function killEnemy(e) {
   Sfx.kill(); if (e.kind === 'sentinel') e.group.visible = false;
   toast(`${e.name} down  +${e.spark} ⚡ · +${e.gold || 80} 🪙`);
 }
-function startReload() { const ws = curWeaponSpec(); if (player.reloadT > 0 || ws.style === 'blade' || player.ammo >= ws.mag || player.reserve <= 0) return; player.reloadT = ws.reload; toast('Reloading...'); Sfx.ui(); }
+function startReload() { const ws = curWeaponSpec(); if (player.reloadT > 0 || ws.style === 'blade' || player.ammo >= ws.mag || player.reserve <= 0) return; player.reloadT = ws.reload; toast('Reloading...'); Sfx.reload(); }
 function doDodgeRoll() {
   const cost = hasSkill('m_dod1') ? 9 : 18;
   if (inVehicle || player.dodgeCd > 0 || player.dodgeT > 0 || player.stamina < cost) return;
@@ -617,7 +641,7 @@ function useAbility(idx) {
     abCd[0] = abMax[0] * (hasPower('hyper_dash') ? 0.6 : 1);
     const fx = -Math.sin(camYaw), fz = -Math.cos(camYaw);
     const [nx, nz] = collideXZ(player.pos.x + fx * 13, player.pos.z + fz * 13, 0.6);
-    player.pos.set(nx, terrainHeight(nx, nz), nz); spawnShockwave(player.pos, 0x38d2ff, 5, 0.45); Sfx.jump(); toast('Kinetic Dash!');
+    player.pos.set(nx, terrainHeight(nx, nz), nz); player.airPeakY = player.pos.y; spawnShockwave(player.pos, 0x38d2ff, 5, 0.45); Sfx.jump(); toast('Kinetic Dash!');
   } else if (idx === 1) {
     if (player.hp >= player.maxHp) { toast('HP already full'); return; }
     abCd[1] = abMax[1]; player.hp = Math.min(player.maxHp, player.hp + 60);
@@ -639,7 +663,7 @@ function useAbility(idx) {
 /* ==================== 7. Vehicles, Interactions & Enemy AI ==================== */
 function toggleVehicle() {
   if (inVehicle) {
-    const v = inVehicle; inVehicle = null; v.speed = 0;
+    const v = inVehicle; inVehicle = null; document.body.dataset.driving = '0'; v.speed = 0;
     const hw = (v.spec.wid || 2.0) * 0.5 + 0.95, hl = (v.spec.len || 4.6) * 0.5 + 0.95;
     const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
     const cands = [
@@ -654,13 +678,15 @@ function toggleVehicle() {
       if (!hit && !isInWater(cx, cz)) { ex = cx; ez = cz; break; }
       ex = cx; ez = cz;
     }
-    player.pos.set(ex, safeGroundY(ex, ez), ez); hero.group.visible = true;
+    const ey = safeGroundY(ex, ez);
+    player.pos.set(ex, ey, ez); player.vy = 0; player.airPeakY = ey; player.onGround = true; hero.group.visible = true;
     $('weaponBox').style.display = 'flex'; $('speedoBox').style.display = 'none'; toast('Exited ' + v.spec.name); Sfx.door(); return;
   }
-  let best = null, bd = 6.5;
+  let best = null, bd = 7.0;
   for (const v of vehicles) { const d = v.pos.distanceTo(player.pos); if (d < bd) { bd = d; best = v; } }
   if (best) {
-    inVehicle = best; hero.group.visible = false; $('weaponBox').style.display = 'none'; $('speedoBox').style.display = 'flex';
+    inVehicle = best; document.body.dataset.driving = '1'; aiming = false; firingHold = false;
+    hero.group.visible = false; $('weaponBox').style.display = 'none'; $('speedoBox').style.display = 'flex';
     $('vehNameLbl').textContent = best.spec.name; camYaw = best.yaw + Math.PI; Sfx.door(); toast(`Driving ${best.spec.name}`);
   } else toast('No vehicle nearby', true);
 }
@@ -773,10 +799,13 @@ function updateEnemiesAndMissions(dt) {
     if (e.hpFg) e.hpFg.scale.x = Math.max(0.02, e.hp / e.maxHp);
   }
 }
-function damagePlayer(amt) {
-  if (player.invulnT > 0 || inVehicle || photoMode) return;
-  player.hp = Math.max(0, player.hp - amt); player.hitShake = 0.35; Sfx.hurt();
-  $('dmgVignette').style.opacity = '0.88'; setTimeout(() => { $('dmgVignette').style.opacity = '0'; }, 200);
+function damagePlayer(amt, force = false, reason = '') {
+  if (!force && (player.invulnT > 0 || inVehicle || photoMode)) return;
+  if (photoMode) return;
+  player.hp = Math.max(0, player.hp - amt); player.hitShake = Math.min(0.65, 0.28 + amt / 90);
+  if (!force) Sfx.hurt();
+  if (player.hp <= 0 && reason && $('deadReason')) $('deadReason').textContent = reason;
+  $('dmgVignette').style.opacity = '0.88'; setTimeout(() => { $('dmgVignette').style.opacity = '0'; }, 240);
 }
 
 /* ==================== 8. Input Handling (360° Aim + Full-Auto Fire + Photo Mode!) ==================== */
@@ -853,10 +882,19 @@ function cycleCam() {
   settings.cam = camMode; saveSettings(settings); hero.group.visible = !inVehicle && camMode !== 'fpp'; toast('Camera: ' + camMode.toUpperCase());
 }
 
-/* Mobile Touch Virtual Joystick state */
-let touchMoveX = 0, touchMoveY = 0, touchSprint = false;
+/* Mobile Touch Virtual Joystick & Vehicle Pedal state */
+let touchMoveX = 0, touchMoveY = 0, touchSprint = false, sprintLock = false;
+let vehGas = false, vehBrake = false, vehSteerL = false, vehSteerR = false, vehHandbrake = false;
 
-/* ==================== 9. Movement, Climbing & TRUE 360° Spherical Camera ==================== */
+function isOnWoodPorch(x, z) {
+  for (const b of CITY_BUILDINGS) {
+    if (b.kind !== 'cabin') continue;
+    if (Math.abs(x - b.x) < b.w * 0.38 && z > b.z + b.d * 0.45 && z < b.z + b.d * 0.5 + 3.6) return true;
+  }
+  return false;
+}
+
+/* ==================== 9. Movement, Climbing, Fall Damage & TRUE 360° Spherical Camera ==================== */
 function updatePlayer(dt) {
   if (player.invulnT > 0) player.invulnT -= dt;
   if (player.dodgeCd > 0) player.dodgeCd -= dt;
@@ -870,16 +908,18 @@ function updatePlayer(dt) {
     const v = inVehicle;
     const nitroBoost = (keys.ShiftLeft && player.vehMods.includes('nitro') && v.fuel > 2) ? 1.45 : 1.0;
     const prevDmg = v.damage, prevPos = v.pos.clone();
-    const thrIn = clamp((keys.KeyW || keys.ArrowUp ? 1 : 0) + (touchMoveY > 0.15 ? touchMoveY : 0), 0, 1);
-    const brkIn = clamp((keys.KeyS || keys.ArrowDown ? 1 : 0) + (touchMoveY < -0.15 ? -touchMoveY : 0), 0, 1);
-    const strV = clamp(((keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0)) - touchMoveX, -1, 1);
+    const thrIn = clamp((keys.KeyW || keys.ArrowUp || vehGas ? 1 : 0) + (touchMoveY > 0.15 ? touchMoveY : 0), 0, 1);
+    const brkIn = clamp((keys.KeyS || keys.ArrowDown || vehBrake ? 1 : 0) + (touchMoveY < -0.15 ? -touchMoveY : 0), 0, 1);
+    const strTouch = (vehSteerL ? 1 : 0) - (vehSteerR ? 1 : 0);
+    const strV = clamp(((keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0)) + strTouch - touchMoveX, -1, 1);
     stepVehiclePhysics(v, dt, {
       throttle: thrIn * nitroBoost, brake: brkIn,
-      steerIn: strV, handbrake: !!keys.Space,
+      steerIn: strV, handbrake: !!(keys.Space || vehHandbrake),
     }, collideXZ, world.nightFactor, world.rainIntensity, safeGroundY);
     if (player.vehMods.includes('armor_car') && v.damage > prevDmg) v.damage = prevDmg + (v.damage - prevDmg) * 0.5;
     player.stats.distDriven += v.pos.distanceTo(prevPos);
     player.pos.copy(v.pos); player.yaw = v.yaw; player.speed = Math.abs(v.speed);
+    player.airPeakY = v.pos.y;
     if (Math.abs(v.speed) > 1.2 && !lookDragging) camYaw = lerpAngle(camYaw, v.yaw + Math.PI, Math.min(1, dt * 2.2));
     return;
   }
@@ -891,7 +931,7 @@ function updatePlayer(dt) {
     const fwdIn = clamp(((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0)) + touchMoveY, -1, 1);
     const strIn = clamp(((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) + touchMoveX, -1, 1);
     const moving = Math.hypot(fwdIn, strIn) > 0.08;
-    sprint = moving && (!!keys.ShiftLeft || touchSprint) && player.stamina > 2 && !keys.KeyC;
+    sprint = moving && (!!keys.ShiftLeft || touchSprint || sprintLock) && player.stamina > 2 && !keys.KeyC;
     player.crouch = !!keys.KeyC;
     const spdBonus = (1 + (outfit?.bonusSpd || 0)) * (hasSkill('m_spd1') ? 1.1 : 1) * (player.energyBuffT > 0 ? 1.2 : 1);
     const baseSpd = (sprint ? 10.6 : player.crouch ? 3.2 : 6.0) * (heroLook.perk?.speed || 1) * spdBonus;
@@ -905,36 +945,79 @@ function updatePlayer(dt) {
     if (!sprint) player.stamina = Math.min(100, player.stamina + (hasPower('stamina_pro') ? 22 : 14) * (player.energyBuffT > 0 ? 1.5 : 1) * dt);
   }
 
+  // Steep-cliff gravity slide so player never stands floating/glued to a near-vertical cliff edge!
+  const cX0 = player.pos.x, cZ0 = player.pos.z;
+  const h0 = safeGroundY(cX0, cZ0);
+  const hxP = safeGroundY(cX0 + 1.5, cZ0), hxN = safeGroundY(cX0 - 1.5, cZ0);
+  const hzP = safeGroundY(cX0, cZ0 + 1.5), hzN = safeGroundY(cX0, cZ0 - 1.5);
+  const gx = (hxP - hxN) / 3.0, gz = (hzP - hzN) / 3.0;
+  const slopeMag = Math.hypot(gx, gz);
+  if (player.onGround && slopeMag > 0.92 && !player.climbing && !isInWater(cX0, cZ0)) {
+    const sl = Math.min(12, (slopeMag - 0.80) * 14);
+    vx -= (gx / slopeMag) * sl;
+    vz -= (gz / slopeMag) * sl;
+  }
+
   player.speed = Math.hypot(vx, vz);
   const [nx, nz, hitWall, supportY] = collideXZ(player.pos.x + vx * dt, player.pos.z + vz * dt, 0.58, { y: player.pos.y });
   player.pos.x = nx; player.pos.z = nz;
 
   const exactBedY = Math.max(safeGroundY(nx, nz), supportY > -1e8 ? supportY : -1e9);
   const swim = isInWater(nx, nz) && !activeWorld.lava && exactBedY < WATER_Y - 0.15;
-  // Realistic swimming: buoyant float at the surface, hold Space to stroke up, crouch to dive; never clips below terrain!
+  if (swim !== player.wasInWater) {
+    player.wasInWater = swim;
+    if (!player.onGround || Math.abs(player.vy) > 1.2 || swim) Sfx.splash();
+  }
   const swimDepth = player.crouch ? WATER_Y - 1.5 : (keys.Space ? WATER_Y - 0.06 : WATER_Y - 0.65);
   const groundY = swim ? Math.max(swimDepth + Math.sin(performance.now() * 0.0016) * 0.05, exactBedY) : exactBedY;
-  if (isInWater(nx, nz) && activeWorld.lava && player.pos.y <= WATER_Y + 0.3) damagePlayer(18 * dt);
+  if (isInWater(nx, nz) && activeWorld.lava && player.pos.y <= WATER_Y + 0.3) damagePlayer(18 * dt, false, 'Melted in volcanic magma! Respawn at Overlook Base.');
 
-  // Smooth Climbing / Mantling when holding Space near rocks/walls!
+  // Smooth Climbing / Mantling only when actively pushing a wall/rock with Space (never mid-air hover!)
   player.climbing = hitWall && !!keys.Space && !swim;
   const grav = (activeWorld.gravity || 20) * (heroLook.wings === 'jetpack' && player.vy < 0 ? 0.55 : 1);
   const jumpPow = 8.6 * (hasSkill('m_jmp1') ? 1.22 : 1) * (heroLook.wings === 'energy' ? 1.18 : 1);
-  if (player.climbing) { player.vy = 5.2; player.onGround = false; }
-  else if (keys.Space && player.onGround && !swim) { player.vy = jumpPow; player.onGround = false; Sfx.jump(); }
+  const wasGround = player.onGround;
+  const prevVy = player.vy;
+
+  if (player.climbing) { player.vy = 5.2; player.onGround = false; player.airPeakY = player.pos.y; }
+  else if (keys.Space && player.onGround && !swim) { player.vy = jumpPow; player.onGround = false; player.airPeakY = player.pos.y; Sfx.jump(); }
+
   if (swim) {
-    player.vy += (groundY - player.pos.y) * 13.0 * dt - player.vy * 3.2 * dt; /* buoyancy spring toward float depth */
+    player.vy += (groundY - player.pos.y) * 13.0 * dt - player.vy * 3.2 * dt;
     player.vy = Math.max(-3.5, Math.min(3.5, player.vy));
     player.pos.y += player.vy * dt;
+    player.airPeakY = player.pos.y;
     if (player.pos.y <= exactBedY) { player.pos.y = exactBedY; player.vy = 0; player.onGround = true; }
     else player.onGround = false;
   } else {
+    // Drop naturally whenever terrain falls away underneath (no mid-air sticking!)
+    if (player.pos.y > groundY + 0.35) player.onGround = false;
     player.vy = player.vy - grav * dt;
     player.pos.y += player.vy * dt;
-    if (player.pos.y <= groundY) { player.pos.y = groundY; player.vy = 0; player.onGround = true; }
+    if (!player.onGround) player.airPeakY = Math.max(player.airPeakY, player.pos.y);
+    if (player.pos.y <= groundY) {
+      player.pos.y = groundY; player.vy = 0; player.onGround = true;
+    }
   }
-  // Hard anti-sink safeguard (impossible to ever fall underneath rendered terrain!)
+  // Hard anti-sink safeguard
   if (player.pos.y < exactBedY) { player.pos.y = exactBedY; player.vy = 0; player.onGround = true; }
+
+  // Realistic Fall Damage & Deadly Cliff Death!
+  if (!wasGround && player.onGround && !swim && !player.climbing) {
+    const fallH = player.airPeakY - player.pos.y;
+    const impactVy = Math.abs(prevVy);
+    if (fallH > 5.5 || impactVy > 15.0) {
+      const fatal = fallH > 16.5 || impactVy > 23.0;
+      const dmg = fatal ? (player.maxHp + 50) : Math.round(Math.max(10, (fallH - 4.5) * 8.2));
+      Sfx.fallImpact(dmg, fatal);
+      spawnSparkBurst(player.pos, 0xcabca4, fatal ? 18 : 8);
+      damagePlayer(dmg, true, fatal ? 'Fell from a deadly cliff! Respawn at Overlook Base.' : '');
+      if (!fatal) toast(`Fall damage -${dmg} HP`, true);
+    }
+    player.airPeakY = player.pos.y;
+  } else if (player.onGround) {
+    player.airPeakY = player.pos.y;
+  }
 
   const tgtYaw = (aiming || firingHold || camMode === 'fpp') ? camYaw + Math.PI : (player.speed > 0.2 ? Math.atan2(vx, vz) : player.yaw);
   player.yaw = lerpAngle(player.yaw, tgtYaw, Math.min(1, dt * 12));
@@ -948,7 +1031,15 @@ function updatePlayer(dt) {
     recoil: player.recoil, stagger: player.hitShake > 0.15 ? 1 : 0,
   });
 
-  if (player.speed > 0.5 && (player.onGround || swim)) { footstepT += dt; if (footstepT >= (sprint ? 0.26 : 0.42)) { footstepT = 0; Sfx.step(swim ? 'water' : isRoadSurface(nx, nz) ? 'road' : 'rock'); } }
+  if (player.speed > 0.45 && (player.onGround || swim)) {
+    footstepT += dt;
+    const stepInt = swim ? 0.48 : sprint ? 0.25 : player.crouch ? 0.56 : 0.40;
+    if (footstepT >= stepInt) {
+      footstepT = 0;
+      const surf = swim ? 'water' : isOnWoodPorch(nx, nz) ? 'wood' : isRoadSurface(nx, nz) ? 'road' : activeWorld.id === 'frostpeak' ? 'snow' : 'dirt';
+      Sfx.step(surf, sprint);
+    }
+  }
   if (player.reloadT > 0) { player.reloadT -= dt; if (player.reloadT <= 0) { const ws = curWeaponSpec(); const take = Math.min(ws.mag - player.ammo, player.reserve); player.ammo += take; player.reserve -= take; } }
   if (player.shootCd > 0) player.shootCd -= dt;
 
@@ -1057,10 +1148,16 @@ function updateHUD(dt) {
   $('interactPrompt').textContent = (inter && !isMobileMode()) ? inter.label : '';
   $('interactPrompt').style.display = (inter && !isMobileMode()) ? 'block' : 'none';
   const mi = $('mInteract');
+  const miTxt = $('mInteractTxt');
   if (mi) {
-    if (inVehicle) { mi.textContent = 'Exit Car'; mi.style.display = 'flex'; mi.dataset.kind = 'exit'; }
-    else if (inter) { mi.textContent = inter.kind === 'vehicle' ? 'Drive Car' : inter.label.replace(/^\[[A-Z]\]\s*/, ''); mi.style.display = 'flex'; mi.dataset.kind = inter.kind; }
-    else { mi.style.display = 'none'; mi.dataset.kind = ''; }
+    if (inVehicle || !inter) { mi.style.display = 'none'; mi.dataset.kind = ''; }
+    else {
+      const lbl = inter.kind === 'veh' ? 'DRIVE' : inter.kind === 'garage' ? 'GARAGE' : inter.kind === 'clinic' ? 'HEAL' : inter.kind === 'base' ? 'BASE' : 'USE';
+      if (miTxt) miTxt.textContent = lbl;
+      else mi.textContent = lbl;
+      mi.style.display = 'flex';
+      mi.dataset.kind = inter.kind;
+    }
   }
   const hrs = Math.floor((timeT * 24) % 24), mins = Math.floor(((timeT * 24) % 1) * 60);
   $('envPill').textContent = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')} · ${world.weather}`;
@@ -1503,7 +1600,7 @@ $('hudFullBtn').onclick = () => {
 $('hudPauseBtn').onclick = () => togglePause();
 $('btnMenuGear').onclick = () => openModal('modalSettings');
 if ($('platPc')) $('platPc').onclick = () => setPlatform('pc', true);
-if ($('platMob')) $('platMob').onclick = () => setPlatform('mobile', true);
+if ($('platMob')) $('platMob').onclick = () => { setPlatform('mobile', true); enterMobileFullscreenLandscape(); };
 setPlatform(platformMode, false);
 
 function buildSaveData() {
@@ -1568,6 +1665,7 @@ function syncSettingsUI() {
   if ($('sPlanar')) $('sPlanar').checked = settings.planarRefl !== false;
   if ($('sVolumetric')) $('sVolumetric').checked = settings.volumetric !== false;
   if ($('sMotionBlur')) $('sMotionBlur').checked = settings.motionBlur !== false;
+  if ($('sDrone')) $('sDrone').checked = !!settings.showDrone;
 }
 world.planarEnabled = settings.planarRefl !== false;
 hdr.setVolumetrics(settings.volumetric !== false);
@@ -1585,6 +1683,7 @@ $('sVol').oninput = (e) => { settings.vol = parseFloat(e.target.value); saveSett
 if ($('sPlanar')) $('sPlanar').onchange = (e) => { settings.planarRefl = e.target.checked; world.planarEnabled = e.target.checked; saveSettings(settings); };
 if ($('sVolumetric')) $('sVolumetric').onchange = (e) => { settings.volumetric = e.target.checked; hdr.setVolumetrics(e.target.checked); saveSettings(settings); };
 if ($('sMotionBlur')) $('sMotionBlur').onchange = (e) => { settings.motionBlur = e.target.checked; hdr.setMotionBlur(e.target.checked); saveSettings(settings); };
+if ($('sDrone')) $('sDrone').onchange = (e) => { settings.showDrone = e.target.checked; om8.group.visible = !!e.target.checked; saveSettings(settings); toast(e.target.checked ? 'Companion Drone ON' : 'Companion Drone OFF'); };
 $('sFps').onchange = (e) => { settings.showFps = e.target.checked; saveSettings(settings); };
 
 /* Independent Multi-Touch Mobile Controls (move + 360° aim + full-auto fire simultaneously!) */
@@ -1679,8 +1778,17 @@ $('sFps').onchange = (e) => { settings.showFps = e.target.checked; saveSettings(
   bindTap('mSwitch', () => switchWeapon(1));
   bindTap('mInteract', () => {
     if (inVehicle) toggleVehicle();
-    else { const inter = getNearestInteract(); if (inter?.kind === 'vehicle') toggleVehicle(); else doInteract(); }
+    else { const inter = getNearestInteract(); if (inter?.kind === 'veh') toggleVehicle(); else doInteract(); }
   });
+  bindTap('mSprint', () => { sprintLock = !sprintLock; $('mSprint').classList.toggle('on', sprintLock); });
+  bindHold('mGas', () => { vehGas = true; }, () => { vehGas = false; });
+  bindHold('mBrake', () => { vehBrake = true; }, () => { vehBrake = false; });
+  bindHold('mSteerL', () => { vehSteerL = true; }, () => { vehSteerL = false; });
+  bindHold('mSteerR', () => { vehSteerR = true; }, () => { vehSteerR = false; });
+  bindHold('mHandbrake', () => { vehHandbrake = true; }, () => { vehHandbrake = false; });
+  bindTap('mHorn', () => Sfx.horn());
+  bindTap('mExitCar', () => { if (inVehicle) toggleVehicle(); });
+  if ($('btnForceLandscape')) $('btnForceLandscape').onclick = () => enterMobileFullscreenLandscape();
 })();
 
 /* ==================== 12. Animated Loading -> Login/Guest -> Clean Menu -> Game Loop ==================== */
@@ -1732,6 +1840,7 @@ if (latestIdx >= 0) {
 }
 function startSession(fresh = true) {
   Sfx.init(); Sfx.resume(); Sfx.setVolume(settings.vol, settings.sound); Sfx.startMusic();
+  enterMobileFullscreenLandscape();
   $('menu').style.display = 'none'; $('loginScreen').style.display = 'none'; $('loadingScreen').style.display = 'none';
   $('hud').style.display = 'block'; inGame = true; paused = false;
   if (fresh) startMission(0);
@@ -1742,7 +1851,13 @@ $('btnMenuChar').onclick = () => { startSession(false); openModal('modalChar'); 
 $('btnMenuStore').onclick = () => { startSession(false); openModal('modalStore'); };
 $('btnMenuSaves').onclick = () => openModal('modalSaves');
 $('btnMenuSettings').onclick = () => openModal('modalSettings');
-$('btnRespawn').onclick = () => { closeModal('modalDead'); player.hp = player.maxHp; player.stamina = 100; player.pos.set(OVERLOOK_POS.x, terrainHeight(OVERLOOK_POS.x, OVERLOOK_POS.z), OVERLOOK_POS.z); inVehicle = null; hero.group.visible = true; };
+$('btnRespawn').onclick = () => {
+  closeModal('modalDead'); player.hp = player.maxHp; player.stamina = 100;
+  const ry = safeGroundY(OVERLOOK_POS.x, OVERLOOK_POS.z);
+  player.pos.set(OVERLOOK_POS.x, ry, OVERLOOK_POS.z); player.vy = 0; player.airPeakY = ry; player.onGround = true; player.wasInWater = false;
+  inVehicle = null; document.body.dataset.driving = '0'; hero.group.visible = true;
+  if ($('deadReason')) $('deadReason').textContent = 'Respawn at Overlook Base with full vitals.';
+};
 
 let prevCamYaw = camYaw, prevCamPitch = camPitch;
 const renderFrame = () => {
@@ -1773,11 +1888,14 @@ function loop() {
     updateHUD(dt);
   }
   cityAI.update(dt, player.pos, world, alertPos);
-  drLin.animate(dt, { speed: 0 }); om8.ring.rotation.z += dt * 1.4;
-  const omTgt = new THREE.Vector3(player.pos.x + Math.cos(camYaw) * 1.15, player.pos.y + 2.35 + Math.sin(t * 2.4) * 0.12, player.pos.z - Math.sin(camYaw) * 1.15);
-  const [omx, omz] = collideXZ(omTgt.x, omTgt.z, 0.45, { isCamera: true });
-  om8.group.position.lerp(new THREE.Vector3(omx, Math.max(omTgt.y, terrainHeight(omx, omz) + 1.2), omz), Math.min(1, dt * 4));
-  om8.group.lookAt(player.pos.x - Math.sin(camYaw) * 10, player.pos.y + 1.6, player.pos.z - Math.cos(camYaw) * 10);
+  drLin.animate(dt, { speed: 0 });
+  if (om8.group.visible) {
+    om8.ring.rotation.z += dt * 1.4;
+    const omTgt = new THREE.Vector3(player.pos.x + Math.cos(camYaw) * 1.15, player.pos.y + 2.35 + Math.sin(t * 2.4) * 0.12, player.pos.z - Math.sin(camYaw) * 1.15);
+    const [omx, omz] = collideXZ(omTgt.x, omTgt.z, 0.45, { isCamera: true });
+    om8.group.position.lerp(new THREE.Vector3(omx, Math.max(omTgt.y, terrainHeight(omx, omz) + 1.2), omz), Math.min(1, dt * 4));
+    om8.group.lookAt(player.pos.x - Math.sin(camYaw) * 10, player.pos.y + 1.6, player.pos.z - Math.cos(camYaw) * 10);
+  }
 
   for (let i = grenades.length - 1; i >= 0; i--) {
     const gr = grenades[i]; gr.t -= dt; gr.v.y -= 18 * dt; gr.mesh.position.addScaledVector(gr.v, dt);
@@ -1785,12 +1903,34 @@ function loop() {
     if (gr.mesh.position.y < gy) { gr.mesh.position.y = gy; gr.v.y = Math.abs(gr.v.y) * 0.35; gr.v.x *= 0.65; gr.v.z *= 0.65; }
     if (gr.t <= 0) {
       const blastR = 14 * (hasSkill('t_emp1') ? 1.35 : 1);
-      spawnShockwave(gr.mesh.position, 0xff922b, blastR, 0.55); spawnSparkBurst(gr.mesh.position, 0xffaa33, 28); Sfx.thunder();
+      spawnShockwave(gr.mesh.position, 0xff922b, blastR, 0.55); spawnSparkBurst(gr.mesh.position, 0xffaa33, 28); Sfx.explosion();
       enemies.forEach((e) => { if (!e.dead && e.group.position.distanceTo(gr.mesh.position) < blastR) { e.hp -= 220; showDmgNum(e.group.position, 'BOOM -220!', 'crit'); if (e.hp <= 0) killEnemy(e); } });
       scene.remove(gr.mesh); grenades.splice(i, 1);
     }
   }
-  Sfx.updateAmbience({ rainIntensity: world.rainIntensity, altitude: player.pos.y, riverNear: clamp(1 - riverDist(player.pos.x, player.pos.z) / 85, 0, 1), driving: !!inVehicle, rpm: inVehicle ? inVehicle.rpm : 0, speed: inVehicle ? inVehicle.speed : 0, drifting: inVehicle ? inVehicle.drifting : false });
+  // Spatial water (river + ponds + coastal ocean), passing traffic engine hum & nearby zombies!
+  let wDist = Math.min(riverDist(player.pos.x, player.pos.z), pondDist(player.pos.x, player.pos.z));
+  if (activeWorld.id === 'monsoon' || activeWorld.id === 'voidrift') wDist = Math.min(wDist, Math.max(0, (player.pos.y - WATER_Y) * 8));
+  const waterNear = activeWorld.id === 'astraia' || activeWorld.lava ? 0 : clamp(1 - wDist / 85, 0, 1);
+  let nearestCarNear = 0, nearestCarSpeed = 0;
+  for (const tc of cityAI.traffic) {
+    const d = Math.hypot(tc.pos.x - player.pos.x, tc.pos.z - player.pos.z);
+    if (d < 65) {
+      const n = clamp(1 - d / 65, 0, 1);
+      if (n > nearestCarNear) { nearestCarNear = n; nearestCarSpeed = Math.abs(tc.curSpeed || 0); }
+    }
+  }
+  let zombieNear = 0;
+  for (const e of enemies) {
+    if (e.dead || e.kind === 'sentinel') continue;
+    const d = e.group.position.distanceTo(player.pos);
+    if (d < 40) zombieNear = Math.max(zombieNear, 1 - d / 40);
+  }
+  Sfx.updateAmbience({
+    rainIntensity: world.rainIntensity, altitude: player.pos.y, riverNear: waterNear,
+    driving: !!inVehicle, rpm: inVehicle ? inVehicle.rpm : 0, speed: inVehicle ? inVehicle.speed : 0, drifting: inVehicle ? inVehicle.drifting : false,
+    nearestCarNear, nearestCarSpeed, biomeId: activeWorld.id, isNight: world.nightFactor > 0.5, zombieNear,
+  });
   for (let i = tracers.length - 1; i >= 0; i--) { tracers[i].life -= dt; if (tracers[i].life <= 0) { scene.remove(tracers[i].line); tracers.splice(i, 1); } }
   for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.position.addScaledVector(s.userData.v, dt); s.userData.v.y -= 14 * dt; s.material.opacity = Math.max(0, s.userData.life * 2); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); sparks.splice(i, 1); } }
   for (let i = shockwaves.length - 1; i >= 0; i--) { const sw = shockwaves[i]; sw.t += dt; const u = sw.t / sw.dur; sw.mesh.scale.setScalar(1 + u * sw.maxRadius); sw.mesh.material.opacity = (1 - u) * 0.85; if (u >= 1) { scene.remove(sw.mesh); sw.mesh.geometry.dispose(); sw.mesh.material.dispose(); shockwaves.splice(i, 1); } }
@@ -1836,6 +1976,8 @@ if (qa) {
   else if (qa === 'frostpeak') { startSession(true); qaPrep(); travelToWorld('frostpeak', true); settings.timeMode = 'morning'; timeT = 0.38; world.applyEnvironment(0.1, 1, player.pos, 0.38, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
   else if (qa === 'night') { startSession(true); qaPrep(); settings.timeMode = 'night'; timeT = 0.02; player.pos.set(0, safeGroundY(0, -295), -295); camYaw = 0; camPitch = 0.04; world.applyEnvironment(0.1, 1, player.pos, 0.02, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
   else if (qa === 'mobile') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'morning'; timeT = 0.44; player.pos.set(-10, safeGroundY(-10, 260), 260); camYaw = 0.08; camPitch = -0.08; world.applyEnvironment(0.1, 1, player.pos, 0.44, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'mobile_veh') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'afternoon'; timeT = 0.52; const v0 = vehicles[0]; player.pos.set(v0.pos.x + 3.2, safeGroundY(v0.pos.x + 3.2, v0.pos.z + 1.4), v0.pos.z + 1.4); camYaw = 0.85; camPitch = -0.08; world.applyEnvironment(0.1, 1, player.pos, 0.52, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'mobile_drive') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'afternoon'; timeT = 0.52; const v0 = vehicles[0]; player.pos.set(v0.pos.x, v0.pos.y, v0.pos.z); toggleVehicle(); world.applyEnvironment(0.1, 1, player.pos, 0.52, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
   else if (qa === 'city') { startSession(true); qaPrep(); settings.timeMode = 'sunset'; timeT = 0.72; player.pos.set(0, safeGroundY(0, -295), -295); camYaw = 0; camPitch = 0.02; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
 } else {
   startLoadingSequence();

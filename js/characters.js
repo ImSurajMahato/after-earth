@@ -100,7 +100,7 @@ export function makeHeroRig(texBank, opts = {}) {
     ];
     const thighGeo = hifiGeo('thigh');
     const thigh = new THREE.Mesh(thighGeo || new THREE.LatheGeometry(tPts, 16), matPants);
-    if (!thighGeo) thigh.scale.set(0.96, 1, 1.08);
+    thigh.scale.set(thighGeo ? 1.12 : 1.06, 1.0, thighGeo ? 1.10 : 1.14);
     thigh.castShadow = true; hip.add(thigh);
 
     if (!cfg.isCivilian) {
@@ -138,6 +138,7 @@ export function makeHeroRig(texBank, opts = {}) {
     ];
     const shinGeo = hifiGeo('shin');
     const shin = new THREE.Mesh(shinGeo || new THREE.LatheGeometry(sPts, 16), matPants);
+    shin.scale.set(1.08, 1.0, 1.08);
     shin.castShadow = true; knee.add(shin);
 
     if (!cfg.isCivilian) {
@@ -149,14 +150,14 @@ export function makeHeroRig(texBank, opts = {}) {
     }
 
     const ankle = new THREE.Group();
-    ankle.position.set(0, -0.41, 0);
+    ankle.position.set(0, -0.388, 0);
     knee.add(ankle);
     if (hifiGeo('boot')) {
       const bootM = new THREE.Mesh(hifiGeo('boot'), matBoot);
       bootM.castShadow = true; ankle.add(bootM);
     } else {
-      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.058, 0.15, 14), matBoot);
-      bootShaft.position.set(0, 0.01, 0); bootShaft.castShadow = true; ankle.add(bootShaft);
+      const bootShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.060, 0.19, 14), matBoot);
+      bootShaft.position.set(0, 0.025, 0); bootShaft.castShadow = true; ankle.add(bootShaft);
       const foot = new THREE.Mesh(new THREE.BoxGeometry(0.104, 0.076, 0.235), matBoot);
       foot.position.set(0, -0.062, 0.056); foot.castShadow = true; ankle.add(foot);
       const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), matArmor);
@@ -235,9 +236,9 @@ export function makeHeroRig(texBank, opts = {}) {
       hStrap.position.set(side * 0.11, 0.37, -0.156); hStrap.rotation.z = side * 0.46; torsoG.add(hStrap);
     }
 
-    // Armored High Tactical Collar Gorget
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.135, 0.105, 18, 1, true, 0.48, Math.PI * 2 - 0.96), matArmor.clone());
-    collar.position.set(0, 0.515, 0); collar.rotation.y = Math.PI; collar.material.side = THREE.DoubleSide;
+    // Sleek Low Tactical Collar (keeps jawline & neck natural!)
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.116, 0.134, 0.048, 18, 1, true, 0.68, Math.PI * 2 - 1.36), matArmor.clone());
+    collar.position.set(0, 0.494, 0); collar.rotation.y = Math.PI; collar.material.side = THREE.DoubleSide;
     torsoG.add(collar);
   }
 
@@ -301,22 +302,23 @@ export function makeHeroRig(texBank, opts = {}) {
   }
   applyGear(cfg.backpack, cfg.wings);
 
-  /* ---- Dynamic Flowing Cape with Emblem (Matches Image 1!) ---- */
-  const capeGeo = new THREE.PlaneGeometry(0.50, 1.08, 6, 10);
-  capeGeo.translate(0, -0.54, 0);
+  /* ---- Tailored Flowing Cape with Emblem (never hides athletic legs!) ---- */
+  const capeGeo = new THREE.PlaneGeometry(0.40, 0.88, 6, 10);
+  capeGeo.translate(0, -0.44, 0);
   const capeMesh = new THREE.Mesh(capeGeo, matCape);
-  capeMesh.position.set(-0.04, 0.45, -0.19);
+  capeMesh.position.set(0, 0.45, -0.195);
   capeMesh.castShadow = true;
   capeMesh.visible = !cfg.isCivilian && !!cfg.capeOn;
   torsoG.add(capeMesh);
   const capeBasePos = capeGeo.attributes.position.array.slice();
 
   /* ---- Anatomical Head, 4 Selectable Hairstyles, Masks & Helmets ---- */
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.072, 0.115, 14), matSkin);
-  neck.position.set(0, 0.535, 0.006); neck.castShadow = true; torsoG.add(neck);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.078, 0.098, 14), matSkin);
+  neck.position.set(0, 0.520, 0.006); neck.castShadow = true; torsoG.add(neck);
 
   const headG = new THREE.Group();
-  headG.position.set(0, 0.665, 0.012);
+  headG.position.set(0, 0.638, 0.012);
+  headG.scale.setScalar(1.09);
   torsoG.add(headG);
 
   const faceTex = texBank.makeFaceTexture(cfg.skin, cfg.hair, cfg.beard, cfg.faceStyle, cfg.decay);
@@ -369,21 +371,21 @@ export function makeHeroRig(texBank, opts = {}) {
   const hairSets = {};
   function buildHair(styleName) {
     const hg = new THREE.Group();
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.114, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.41), matHair);
-    crown.scale.set(1.01, 1.10, 1.06); crown.position.set(0, 0.024, -0.012); crown.rotation.x = -0.26; hg.add(crown);
-    const backCap = new THREE.Mesh(new THREE.SphereGeometry(0.111, 14, 10, Math.PI * 0.65, Math.PI * 1.7, 0.25, Math.PI * 0.55), matHair);
-    backCap.scale.set(1.0, 1.10, 1.04); backCap.position.set(0, 0.012, -0.014); hg.add(backCap);
+    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.116, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.44), matHair);
+    crown.scale.set(1.03, 1.11, 1.07); crown.position.set(0, 0.010, -0.012); crown.rotation.x = -0.22; hg.add(crown);
+    const backCap = new THREE.Mesh(new THREE.SphereGeometry(0.113, 14, 10, Math.PI * 0.65, Math.PI * 1.7, 0.25, Math.PI * 0.58), matHair);
+    backCap.scale.set(1.02, 1.11, 1.05); backCap.position.set(0, 0.002, -0.014); hg.add(backCap);
     for (const side of [-1, 1]) {
-      const burn = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.048, 0.028), matHair);
-      burn.position.set(side * 0.095, -0.018, 0.032); burn.rotation.y = side * 0.35; hg.add(burn);
+      const burn = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.052, 0.028), matHair);
+      burn.position.set(side * 0.095, -0.020, 0.028); burn.rotation.y = side * 0.35; hg.add(burn);
     }
     if (styleName === 'spiky') {
       for (let i = 0; i < 22; i++) {
         const ang = (i / 22) * Math.PI * 2;
         const isF = Math.cos(ang) > 0.25;
         const isEdge = !isF && Math.sin(ang) > 0.55;
-        const lock = new THREE.Mesh(new THREE.ConeGeometry(0.024 + (i % 4) * 0.007, isF ? 0.095 : isEdge ? 0.135 : 0.115, 6), matHair);
-        lock.position.set(Math.sin(ang) * 0.078, isF ? 0.118 : isEdge ? 0.052 : 0.082, Math.cos(ang) * 0.072 - 0.012);
+        const lock = new THREE.Mesh(new THREE.ConeGeometry(0.024 + (i % 4) * 0.007, isF ? 0.088 : isEdge ? 0.125 : 0.105, 6), matHair);
+        lock.position.set(Math.sin(ang) * 0.078, isF ? 0.102 : isEdge ? 0.038 : 0.068, Math.cos(ang) * 0.072 - 0.012);
         lock.rotation.set(Math.cos(ang) * (isF ? 0.52 : isEdge ? -0.28 : -0.78), ang, Math.sin(ang) * 0.36);
         hg.add(lock);
       }
@@ -455,14 +457,15 @@ export function makeHeroRig(texBank, opts = {}) {
   /* ---- Articulated Armored Arms & Gauntlets ---- */
   function makeArm(side) {
     const sh = new THREE.Group();
-    sh.position.set(side * 0.268, 0.42, 0);
+    sh.position.set(side * 0.242, 0.425, 0);
     torsoG.add(sh);
 
     if (!cfg.isCivilian) {
-      const paul = new THREE.Mesh(new THREE.SphereGeometry(0.092, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65), matArmor);
-      paul.scale.set(1.12, 0.92, 1.22); paul.position.set(side * 0.02, 0.018, 0); paul.rotation.z = -side * 0.44; paul.castShadow = true; sh.add(paul);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.013, 0.095), matAccent);
-      trim.position.set(side * 0.048, 0.046, 0.0); trim.rotation.z = -side * 0.44; sh.add(trim);
+      const paul = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.068, 0.115, 14), matArmor);
+      paul.scale.set(0.85, 1.0, 1.05);
+      paul.position.set(side * 0.008, -0.02, 0); paul.rotation.z = -side * 0.16; paul.castShadow = true; sh.add(paul);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.068, 0.072), matAccent);
+      trim.position.set(side * 0.056, -0.018, 0.0); trim.rotation.z = -side * 0.16; sh.add(trim);
     }
 
     const upGeo = hifiGeo('uparm');
@@ -547,7 +550,8 @@ export function makeHeroRig(texBank, opts = {}) {
     gunBlade = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.075, 0.95), new THREE.MeshBasicMaterial({ color: 0x3ef0ff, transparent: true, opacity: 0.9 }));
     gunBlade.position.set(0, 0.02, 0.56); gunBlade.visible = false; rifle.add(gunBlade);
     muzzleTip = new THREE.Object3D(); muzzleTip.position.set(0, 0.016, 0.78); rifle.add(muzzleTip);
-    rifle.position.set(0.07, 0.30, -0.28); rifle.rotation.set(0.10, Math.PI, -0.82); torsoG.add(rifle);
+    // Clean vertical sling beside right shoulder blade, completely outside torso & cape!
+    rifle.position.set(0.24, 0.34, -0.23); rifle.rotation.set(-Math.PI * 0.46, 0.08, 0.06); torsoG.add(rifle);
   }
 
   function setWeaponStyle(style = 'rifle') {
@@ -565,8 +569,17 @@ export function makeHeroRig(texBank, opts = {}) {
   function setRifleEquipped(eq) {
     if (cfg.isCivilian || rifleEquipped === eq) return;
     rifleEquipped = eq;
-    if (eq) { armR.el.add(rifle); rifle.position.set(0, -0.24, 0.19); rifle.rotation.set(Math.PI * 0.5, 0, 0); }
-    else { torsoG.add(rifle); rifle.position.set(0.07, 0.30, -0.28); rifle.rotation.set(0.10, Math.PI, -0.82); }
+    if (eq) {
+      // Trigger grip cleanly inside right palm, barrel straight forward, optic straight up, stock clear of chest!
+      armR.el.add(rifle);
+      rifle.position.set(-0.02, -0.34, 0.04);
+      rifle.rotation.set(Math.PI * 0.5, 0, 0);
+    } else {
+      // Neat vertical back sling outside right shoulder (zero chest/cape stab!)
+      torsoG.add(rifle);
+      rifle.position.set(0.24, 0.34, -0.23);
+      rifle.rotation.set(-Math.PI * 0.46, 0.08, 0.06);
+    }
   }
 
   /* ---- Infected decay extras: necrotic lumps, tattered strips, boss horns (v10.2) ---- */
@@ -763,18 +776,18 @@ export function makeHeroRig(texBank, opts = {}) {
       headG.rotation.x = -pClamp * 0.6;
     } else {
       headG.rotation.x = THREE.MathUtils.lerp(headG.rotation.x, 0, dt * 8);
-      if (!cfg.isCivilian && speed > 0.2 && !zombie) setRifleEquipped(false);
+      if (!cfg.isCivilian && !zombie) setRifleEquipped(false);
     }
 
     if (capeMesh.visible) {
       const p = capeGeo.attributes.position;
-      const windPush = 0.22 + Math.min(0.76, speed * 0.075) + (airborne ? 0.35 : 0);
+      const windPush = 0.18 + Math.min(0.68, speed * 0.068) + (airborne ? 0.30 : 0);
       for (let i = 0; i < p.count; i++) {
         const bx = capeBasePos[i * 3], by = capeBasePos[i * 3 + 1], bz = capeBasePos[i * 3 + 2];
-        const row = Math.min(1, -by / 1.08);
-        const flutter = Math.sin(animT * (2.6 + speed * 0.62) + bx * 5.2 - row * 4.4) * (0.048 + speed * 0.016);
-        const sideSway = -turnDelta * 2.5 * row * row + Math.sin(animT * 1.7 + row * 2.5) * 0.055 * row;
-        p.setXYZ(i, bx * (1 + row * 0.18) + sideSway, by, bz - row * windPush + flutter * row);
+        const row = Math.min(1, -by / 0.88);
+        const flutter = Math.sin(animT * (2.6 + speed * 0.62) + bx * 5.2 - row * 4.4) * (0.042 + speed * 0.015);
+        const sideSway = -turnDelta * 2.2 * row * row + Math.sin(animT * 1.7 + row * 2.5) * 0.045 * row;
+        p.setXYZ(i, bx * (1 + row * 0.16) + sideSway, by, bz - row * windPush + flutter * row);
       }
       p.needsUpdate = true; capeGeo.computeVertexNormals();
     }

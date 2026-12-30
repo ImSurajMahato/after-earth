@@ -3,10 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08121e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="screen-orientation" content="landscape" />
+  <link rel="manifest" href="./manifest.json" />
   <title>SURVIVOR SPARK</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230c1118'/%3E%3Cpath d='M18 3 6 18h8l-2 11 14-16h-8l0-10Z' fill='%23ffce44'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles.css?v=20261230a" />
-<!-- BUILD-MARKER 20261230a-v13-photoreal-4km -->
+  <link rel="stylesheet" href="./styles.css?v=20261230c" />
+<!-- BUILD-MARKER 20261230c-v14-mobile-physics-audio -->
 </head>
 <body>
   <canvas id="c"></canvas>
@@ -206,29 +212,92 @@
       <span><b>Esc</b>Pause</span>
     </div>
 
-    <!-- Mobile Touch Controls (shown ONLY when Mobile User mode is active) -->
+    <!-- Mobile Touch Controls (Free Fire-style bold action silhouettes + dedicated Vehicle driving pads!) -->
     <div id="mobileControls" aria-label="Touch Controls">
       <div id="lookPad"></div>
       <div id="joyZone">
         <div id="joyBase"><div id="joyKnob"></div></div>
       </div>
-      <div class="touchCluster">
+      <button id="mSprint" type="button" class="tBtn" aria-label="Sprint" title="Sprint">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="14.5" cy="4.2" r="2.1"/><path d="M12.4 7.3 9.2 9.2l-2.6-1.1-.8 2 3.2 1.4 1.6-.9-.7 3.4-3.7 2.8-1.4 4.1 2 .7 1.1-3.3 2.7-2 1.5 2.4-.5 3.3 2.1.3.7-4.2-2.2-3.5.9-3.1 2.1 1.7 3.3.5.3-2.1-2.5-.4-2.8-2.3c-.4-.4-.9-.5-1.4-.2Z"/></svg>
+      </button>
+      <button id="mInteract" type="button" class="tBtn" aria-label="Drive or Interact">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M3.5 11.5h6M14.5 11.5h6M12 14.5V21"/></svg>
+        <span id="mInteractTxt">DRIVE</span>
+      </button>
+      <div class="touchCluster footCluster">
+        <!-- Fire: angled bold bullet silhouette -->
         <button id="mFire" type="button" class="tBtn" aria-label="Fire">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+          <svg viewBox="0 0 36 36" fill="currentColor" stroke="none"><path d="M27.8 8.2c-2.6-.7-6.5.2-9.5 3.2l-7.2 7.2 6.3 6.3 7.2-7.2c3-3 3.9-6.9 3.2-9.5ZM9.7 20l-2.4 2.4 6.3 6.3 2.4-2.4-6.3-6.3ZM5.6 24.1 4 25.7l6.3 6.3 1.6-1.6-6.3-6.3Z"/></svg>
         </button>
+        <!-- Jump: leaping person silhouette -->
         <button id="mJump" type="button" class="tBtn" aria-label="Jump">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="13.5" cy="4.2" r="2.1"/><path d="M10.4 7.4 6.5 9.1l.8 2 2.9-1.1 1.3 2.3-2.9 3.5-3.4.2.1 2.1 4.4-.2 2.8-3.4 2.5 2.4-1.3 3.9 2 .7 1.9-5.3-3.1-3-.9-2.2 3.2-1.4-.9-1.9-3.9 1.6c-.4-.9-1.1-1.3-2-1.1Z"/></svg>
         </button>
+        <!-- Aim / 4x Scope reticle -->
+        <button id="mAim" type="button" class="tBtn" aria-label="Aim Scope">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><path d="M12 2v4.5M12 17.5V22M2 12h4.5M17.5 12H22"/></svg>
+        </button>
+        <!-- Crouch: kneeling soldier silhouette -->
+        <button id="mCrouch" type="button" class="tBtn" aria-label="Crouch">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="11" cy="5.5" r="2.1"/><path d="M8.6 8.8 7 14l4.1 1.2-1 4.2 2 .5 1.4-6-3-1 .8-2.6 3.7 1.6 4.7.2v-1.7l-4.2-.2-2.6-1.2c-.8-.9-2.3-1.4-4.3-.2Z"/><path d="M5.5 19.5h5v1.8h-5z"/></svg>
+        </button>
+        <!-- Dodge / Dive Roll: diving soldier silhouette -->
+        <button id="mDodge" type="button" class="tBtn" aria-label="Dodge Roll">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="16.5" cy="9.5" r="2"/><path d="M14 11.4 7.8 14l-3.6-.8-.5 2 4.4 1 3.7-1.5 2.4 2.3H19v-2h-3.8l-1.9-1.9 2.2-1.1-1.5-.6Z"/><path d="M17.8 11.5h4.2v1.6h-4.2z"/></svg>
+        </button>
+        <!-- Reload: circular arrows + magazine -->
         <button id="mReload" type="button" class="tBtn" aria-label="Reload">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M19.5 11.5a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.2v4.8h-4.8"/><rect x="9.5" y="8.5" width="5" height="7" rx="1" transform="rotate(-10 12 12)" fill="currentColor" stroke="none"/></svg>
         </button>
-        <button id="mAim" type="button" class="tBtn" aria-label="Aim">ADS</button>
-        <button id="mCrouch" type="button" class="tBtn" aria-label="Crouch">Duck</button>
-        <button id="mDodge" type="button" class="tBtn" aria-label="Dodge">Roll</button>
-        <button id="mNade" type="button" class="tBtn" aria-label="Grenade">&#128163;</button>
-        <button id="mSwitch" type="button" class="tBtn" aria-label="Switch Weapon">Gun</button>
-        <button id="mInteract" type="button" class="tBtn" aria-label="Interact">Enter</button>
+        <!-- Frag Grenade silhouette -->
+        <button id="mNade" type="button" class="tBtn" aria-label="Grenade">
+          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M10 3h4v2.2h-4zM14.5 3.6c2.4.4 4.2 1.8 4.8 4.1l-1.7.5c-.4-1.4-1.5-2.3-3.1-2.6z"/><ellipse cx="12" cy="13.8" rx="5.5" ry="6.8"/><path d="M7.5 11.5h9M7.2 14.2h9.6M7.8 16.8h8.4" stroke="#0c121a" stroke-width="1.2"/></svg>
+        </button>
+        <!-- Weapon Switch: tactical rifle silhouette -->
+        <button id="mSwitch" type="button" class="tBtn" aria-label="Switch Weapon">
+          <svg viewBox="0 0 32 24" fill="currentColor" stroke="none"><path d="M2 10h22l3-2h3v3h-4v2h-6l-2 5h-3l1-5h-6l-2 4H3l2-5H2v-2Z"/><rect x="9" y="7" width="7" height="2" rx="0.6"/></svg>
+        </button>
       </div>
+
+      <!-- Dedicated Vehicle Driving Touch Controls (shown automatically while inside a car!) -->
+      <div id="vehTouchControls" aria-label="Vehicle Controls">
+        <div class="vehLeft">
+          <button id="mSteerL" type="button" class="tBtn vehBtn" aria-label="Steer Left">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 4 6 12l9 8V4Z"/></svg>
+          </button>
+          <button id="mSteerR" type="button" class="tBtn vehBtn" aria-label="Steer Right">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 4l9 8-9 8V4Z"/></svg>
+          </button>
+        </div>
+        <div class="vehRight">
+          <button id="mGas" type="button" class="tBtn" aria-label="Accelerate">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4 4 17h16L12 4Z"/></svg>
+            <span style="font-size:8px;margin-top:2px">GAS</span>
+          </button>
+          <button id="mBrake" type="button" class="tBtn" aria-label="Brake Reverse">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 7h16l-8 13L4 7Z"/></svg>
+            <span style="font-size:7.5px;margin-top:2px">BRK</span>
+          </button>
+          <button id="mHandbrake" type="button" class="tBtn" aria-label="Handbrake">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/><path d="M10 8v8M10 8h3a2.5 2.5 0 0 1 0 5h-3"/></svg>
+          </button>
+          <button id="mHorn" type="button" class="tBtn" aria-label="Horn">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l6 4V5L8 9H4Zm13.5-1.5a6.5 6.5 0 0 1 0 9l-1.4-1.4a4.5 4.5 0 0 0 0-6.2l1.4-1.4Z"/></svg>
+          </button>
+          <button id="mExitCar" type="button" class="tBtn" aria-label="Exit Vehicle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 4H5v16h5M14 8l5 4-5 4M9 12h10"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Portrait Rotate Prompt (mobile mode) -->
+    <div id="rotatePrompt" role="dialog" aria-label="Rotate Phone">
+      <svg viewBox="0 0 24 24" stroke-width="1.8"><rect x="7" y="2" width="10" height="20" rx="2"/><circle cx="12" cy="18" r="1" fill="#4fd6ff"/></svg>
+      <h2 style="letter-spacing:0.14em;text-transform:uppercase">Rotate to Landscape</h2>
+      <p style="font-size:13px;color:#9cb8d4;max-width:280px">SURVIVOR SPARK plays best in fullscreen landscape mode.</p>
+      <button id="btnForceLandscape" type="button" class="btn gold">Enter Fullscreen Landscape</button>
     </div>
 
     <div id="dmgNums"></div>
@@ -497,6 +566,7 @@
       <div class="formRow"><label>Planar Water Reflections</label><input id="sPlanar" type="checkbox" checked /></div>
       <div class="formRow"><label>Volumetric Light / God-Rays</label><input id="sVolumetric" type="checkbox" checked /></div>
       <div class="formRow"><label>Motion Blur</label><input id="sMotionBlur" type="checkbox" checked /></div>
+      <div class="formRow"><label>Companion Drone (OM-8)</label><input id="sDrone" type="checkbox" /></div>
       <div class="formRow"><label>Show FPS Counter</label><input id="sFps" type="checkbox" /></div>
     </div>
   </div>
@@ -522,11 +592,11 @@
   <div id="modalDead" class="modal">
     <div class="modalCard narrow" style="text-align:center">
       <h2>Operative Down</h2>
-      <p style="font-size:13px;color:var(--muted)">Respawn at Overlook Base with full vitals.</p>
+      <p id="deadReason" style="font-size:13px;color:var(--muted)">Respawn at Overlook Base with full vitals.</p>
       <button id="btnRespawn" class="btn gold center">Respawn</button>
     </div>
   </div>
 
-  <script type="module" src="./game.js?v=20261230a"></script>
+  <script type="module" src="./game.js?v=20261230c"></script>
 </body>
 </html>

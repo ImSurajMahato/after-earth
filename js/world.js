@@ -306,13 +306,13 @@ export function buildWorld(scene, texBank, renderer) {
     paintTerrainColors({ low: 0xc2d09e, mid: 0x7b9868, rock: 0x787470, sand: 0xba9c7a, snow: 0xf4f8fc });
 
     const terrainMat = new THREE.MeshStandardMaterial({
-      envMapIntensity: 0.45,
+      envMapIntensity: 0.16,
       vertexColors: true,
       map: terrainGrassMaps.map,
       normalMap: terrainGrassMaps.nrm,
-      normalScale: new THREE.Vector2(0.75, 0.75),
+      normalScale: new THREE.Vector2(0.72, 0.72),
       roughnessMap: terrainGrassMaps.rgh,
-      roughness: 0.96, metalness: 0.0,
+      roughness: 0.98, metalness: 0.0,
     });
     const terrain = new THREE.Mesh(g, terrainMat);
     terrain.receiveShadow = true; terrain.castShadow = false;
@@ -479,12 +479,13 @@ export function buildWorld(scene, texBank, renderer) {
   wettableMats.push({ mat: concreteMat, dryR: 0.78, wetR: 0.32, dryM: 0.06, wetM: 0.18 });
 
   const rockMat = new THREE.MeshStandardMaterial({
-    envMapIntensity: 0.45,
+    envMapIntensity: 0.15,
+    color: 0xd0c8be,
     map: texBank.cloneTiled(texBank.rock.map, 2, 2),
     normalMap: texBank.cloneTiled(texBank.rock.normalMap, 2, 2),
     normalScale: new THREE.Vector2(1.15, 1.15),
     roughnessMap: texBank.cloneTiled(texBank.rock.roughnessMap, 2, 2),
-    roughness: 0.94, metalness: 0.03,
+    roughness: 0.96, metalness: 0.02,
   });
   const logMat = new THREE.MeshStandardMaterial({
     envMapIntensity: 0.38,
@@ -744,11 +745,11 @@ export function buildWorld(scene, texBank, renderer) {
     roughness: 0.74, side: THREE.DoubleSide, depthWrite: false,
   });
 
-  /* Build Log Cabin with Stone Chimney Smoke & Wooden Fence (nbx0m3.jpg!) */
+  /* Build Log Cabin with Grounded Foundation Skirt, Solid Porch, Posts, Steps & Smoke */
   function addLogCabin(parent, b, yBase) {
-    // Stone foundation plinth
-    const fnd = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.6, 1.6, b.d + 0.6), mossStoneMat);
-    fnd.position.y = 0.8; fnd.receiveShadow = true; fnd.castShadow = true; parent.add(fnd);
+    // Deep stone foundation plinth extending -4.0m so cabins NEVER float on steep slopes
+    const fnd = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.8, 5.6, b.d + 0.8), mossStoneMat);
+    fnd.position.y = -1.2; fnd.receiveShadow = true; fnd.castShadow = true; parent.add(fnd);
     // Log walls
     const body = new THREE.Mesh(new THREE.BoxGeometry(b.w, 4.4, b.d), logMat);
     body.position.y = 3.8; body.castShadow = true; body.receiveShadow = true; parent.add(body);
@@ -762,7 +763,7 @@ export function buildWorld(scene, texBank, renderer) {
     rGeo.rotateY(Math.PI / 2);
     const roof = new THREE.Mesh(rGeo, roofMat);
     roof.position.y = 5.9; roof.castShadow = true; parent.add(roof);
-    // Glowing warm amber cabin windows!
+    // Glowing warm amber cabin windows
     const winMat = new THREE.MeshStandardMaterial({ color: 0x241d14, emissive: 0xffb34e, emissiveIntensity: 0.95, roughness: 0.12, metalness: 0.4 });
     emissiveWindows.push(winMat);
     for (const sx of [-b.w * 0.28, b.w * 0.28]) {
@@ -773,12 +774,25 @@ export function buildWorld(scene, texBank, renderer) {
     // Front wooden door
     const door = new THREE.Mesh(new THREE.BoxGeometry(1.8, 3.0, 0.25), new THREE.MeshStandardMaterial({ color: 0x3c2614, roughness: 0.85 }));
     door.position.set(0, 3.1, b.d * 0.5 + 0.06); parent.add(door);
-    // Timber front porch deck + posts
-    const porch = new THREE.Mesh(new THREE.BoxGeometry(b.w * 0.72, 0.35, 3.2), logMat);
-    porch.position.set(0, 1.65, b.d * 0.5 + 1.6); porch.receiveShadow = true; parent.add(porch);
-    // Tall stone chimney clearing the pitched roof + rising smoke puffs!
-    const ch = new THREE.Mesh(new THREE.BoxGeometry(1.9, 11.8, 1.9), mossStoneMat);
-    ch.position.set(b.w * 0.5 - 0.3, 5.9, 0); ch.castShadow = true; parent.add(ch);
+    // Solid timber front porch deck + grounded base skirt + corner posts + stairs (zero walk-under clipping!)
+    const pw = b.w * 0.72, pd = 3.2, pz = b.d * 0.5 + pd * 0.5;
+    const porchSkirt = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.1, 4.9, pd + 0.1), mossStoneMat);
+    porchSkirt.position.set(0, -1.0, pz); porchSkirt.receiveShadow = true; parent.add(porchSkirt);
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.36, pd), logMat);
+    porch.position.set(0, 1.56, pz); porch.receiveShadow = true; parent.add(porch);
+    for (const px of [-pw * 0.46, pw * 0.46]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.4, 0.28), woodFenceMat);
+      post.position.set(px, 3.7, b.d * 0.5 + pd - 0.2); post.castShadow = true; parent.add(post);
+    }
+    // Front steps down from porch
+    for (let st = 0; st < 3; st++) {
+      const stepM = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.42, 0.65), logMat);
+      stepM.position.set(0, 1.2 - st * 0.42, b.d * 0.5 + pd + 0.32 + st * 0.56);
+      stepM.receiveShadow = true; parent.add(stepM);
+    }
+    // Tall stone chimney clearing the pitched roof + rising smoke puffs
+    const ch = new THREE.Mesh(new THREE.BoxGeometry(1.9, 15.8, 1.9), mossStoneMat);
+    ch.position.set(b.w * 0.5 - 0.3, 3.9, 0); ch.castShadow = true; parent.add(ch);
     for (let s = 0; s < 9; s++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBank.mistTex, color: 0xe6eaf0, transparent: true, opacity: 0.34, depthWrite: false }));
       sp.scale.set(2.2 + s * 0.65, 2.2 + s * 0.65, 1);
@@ -789,14 +803,16 @@ export function buildWorld(scene, texBank, renderer) {
     // Rustic wooden picket fence around sides
     for (let fx = -b.w * 0.72; fx <= b.w * 0.72; fx += 1.6) {
       for (const sz of [-1, 1]) {
-        if (sz === 1 && Math.abs(fx) < 3.4) continue; // open gate!
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.5, 0.14), woodFenceMat);
-        post.position.set(fx, 0.75, sz * (b.d * 0.78)); parent.add(post);
+        if (sz === 1 && Math.abs(fx) < 3.4) continue;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 0.14), woodFenceMat);
+        post.position.set(fx, 0.3, sz * (b.d * 0.78)); parent.add(post);
       }
     }
     if (b.label) addSignBoard(parent, b.label, 'SAFEHOUSE & OUTPOST', '#ffb84d', 6.4, 1.45, 0, 4.9, b.d * 0.5 + 0.58);
-    staticColliders.push({ x: b.x, z: b.z, hw: b.w * 0.5 + 0.6, hd: b.d * 0.5 + 0.6, topY: yBase + 9.2 });
-    staticColliders.push({ x: b.x + b.w * 0.5 - 0.3, z: b.z, hw: 1.15, hd: 1.15, topY: yBase + 12 });
+    // Solid airtight colliders for main cabin body, chimney, and walkable porch deck
+    staticColliders.push({ x: b.x, z: b.z, hw: b.w * 0.5 + 0.85, hd: b.d * 0.5 + 0.85, topY: yBase + 9.2 });
+    staticColliders.push({ x: b.x, z: b.z + pz, hw: pw * 0.5 + 0.18, hd: pd * 0.5 + 0.18, topY: yBase + 1.76 });
+    staticColliders.push({ x: b.x + b.w * 0.5 - 0.3, z: b.z, hw: 1.25, hd: 1.25, topY: yBase + 12 });
   }
 
   /* Rebuild ALL world roads, bridges, lamps, traffic lights, buildings & Citadel! */
@@ -892,8 +908,8 @@ export function buildWorld(scene, texBank, renderer) {
           arch.castShadow = true; arch.receiveShadow = true; bg.add(arch);
         }
         for (const f of [-0.28, 0.28]) {
-          const pier = new THREE.Mesh(new THREE.BoxGeometry(edge.w + 2.2, 26, 2.8), concreteMat);
-          pier.position.set(0, -13, f * len); pier.castShadow = true; bg.add(pier);
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(edge.w + 2.2, 48, 2.8), concreteMat);
+          pier.position.set(0, -24, f * len); pier.castShadow = true; bg.add(pier);
         }
         structureGroup.add(bg);
       }
@@ -1228,9 +1244,13 @@ export function buildWorld(scene, texBank, renderer) {
       const isPebble = i % 3 === 0;
       const s = isPebble ? (0.7 + r() * 1.1) : (1.5 + r() * 4.2);
       const sx = s * (0.85 + r() * 0.4), sy = s * (0.52 + r() * 0.48), sz = s * (0.85 + r() * 0.4);
-      const rx = (r() - 0.5) * 0.35, ry = r() * 6.28, rz = (r() - 0.5) * 0.35;
-      const yMin = Math.min(y, naturalTerrainHeight(x - sx * 0.7, z), naturalTerrainHeight(x + sx * 0.7, z), naturalTerrainHeight(x, z - sz * 0.7), naturalTerrainHeight(x, z + sz * 0.7));
-      const by = yMin + sy * 0.25;
+      const rx = (r() - 0.5) * 0.25, ry = r() * 6.28, rz = (r() - 0.5) * 0.25;
+      const yL = naturalTerrainHeight(x - sx * 1.45, z), yR = naturalTerrainHeight(x + sx * 1.45, z);
+      const yB = naturalTerrainHeight(x, z - sz * 1.45), yF = naturalTerrainHeight(x, z + sz * 1.45);
+      const yMin = Math.min(y, yL, yR, yB, yF);
+      const yMax = Math.max(y, yL, yR, yB, yF);
+      if (yMax - yMin > Math.max(1.2, sy * 0.9)) continue; // Never hover on steep cliffs!
+      const by = yMin - Math.max(0.28, sy * 0.28);
       v.set(x, by, z); q.setFromEuler(new THREE.Euler(rx, ry, rz)); sc.set(sx, sy, sz);
       m4.compose(v, q, sc); boulderInst.setMatrixAt(bi, m4);
       if (!isPebble && s > 1.35) {
@@ -1587,23 +1607,34 @@ export function buildWorld(scene, texBank, renderer) {
   function rebuildCreatures(species = 'stag') {
     clearGroup(creatureGroup); creatures.length = 0;
     const sp = ACTIVE_LAYOUT?.spawn || { x: 0, z: 0 };
+    const r = mulberry32((world.activeTheme?.seed || 11) * 313 + 7);
     for (let i = 0; i < 10; i++) {
       const c = makeCreature(texBank, species);
-      const ang = (i / 10) * Math.PI * 2, rad = 95 + (i % 3) * 65;
-      const cx = sp.x + Math.cos(ang) * rad, cz = sp.z + Math.sin(ang) * rad;
-      c.group.position.set(cx, naturalTerrainHeight(cx, cz) + (c.fly ? 12 : 0), cz);
+      let cx = sp.x + 80, cz = sp.z + 80, cy = naturalTerrainHeight(cx, cz), found = false;
+      for (let t = 0; t < 40; t++) {
+        const ang = r() * Math.PI * 2, rad = 55 + r() * 240;
+        const tx = sp.x + Math.cos(ang) * rad, tz = sp.z + Math.sin(ang) * rad;
+        if (isRoadSurface(tx, tz, 10) || isNearBuilding(tx, tz, 12)) continue;
+        const ty = naturalTerrainHeight(tx, tz);
+        if (ty < WATER_Y + 0.9 || ty > 72) continue;
+        const slope = Math.max(Math.abs(naturalTerrainHeight(tx + 8, tz) - ty), Math.abs(naturalTerrainHeight(tx, tz + 8) - ty));
+        if (slope > 3.6 && !c.fly) continue;
+        cx = tx; cz = tz; cy = ty; found = true; break;
+      }
+      if (!found && !c.fly) continue;
+      c.group.position.set(cx, c.fly ? Math.max(WATER_Y + 14, cy + 16) : cy + 0.05, cz);
       creatureGroup.add(c.group);
-      creatures.push({ ...c, cx, cz, ang, phase: i * 0.9 });
+      creatures.push({ ...c, x: cx, z: cz, cx, cz, ang: r() * Math.PI * 2, phase: i * 0.9, turnT: 0 });
     }
   }
 
   /* ---------------- 12. Time-of-Day, Dynamic Weather & Particle Tick ---------------- */
   const TIME_PALS = {
-    sunrise:   { top: [0.18, 0.30, 0.56], mid: [0.76, 0.56, 0.52], hor: [0.98, 0.74, 0.46], sun: [1.0, 0.80, 0.54], sunI: 1.95, hSky: [0.85, 0.75, 0.78], hGnd: [0.34, 0.28, 0.22], hI: 0.74, fog: [0.82, 0.68, 0.60], fogD: 0.00072, elev: 0.19, az: -1.1 },
-    morning:   { top: [0.15, 0.40, 0.80], mid: [0.46, 0.68, 0.90], hor: [0.82, 0.89, 0.94], sun: [1.0, 0.97, 0.89], sunI: 2.55, hSky: [0.76, 0.89, 1.0], hGnd: [0.36, 0.38, 0.28], hI: 0.95, fog: [0.76, 0.84, 0.88], fogD: 0.00052, elev: 0.58, az: -0.45 },
-    afternoon: { top: [0.14, 0.38, 0.78], mid: [0.44, 0.66, 0.88], hor: [0.86, 0.89, 0.86], sun: [1.0, 0.95, 0.85], sunI: 2.65, hSky: [0.80, 0.88, 0.98], hGnd: [0.40, 0.38, 0.26], hI: 0.92, fog: [0.78, 0.84, 0.84], fogD: 0.00054, elev: 0.66, az: 0.38 },
-    sunset:    { top: [0.14, 0.28, 0.60], mid: [0.62, 0.50, 0.56], hor: [1.0, 0.64, 0.34], sun: [1.0, 0.80, 0.50], sunI: 2.60, hSky: [0.82, 0.85, 0.96], hGnd: [0.36, 0.34, 0.28], hI: 0.92, fog: [0.78, 0.66, 0.60], fogD: 0.00060, elev: 0.18, az: -2.45 },
-    night:     { top: [0.02, 0.04, 0.10], mid: [0.06, 0.11, 0.24], hor: [0.12, 0.17, 0.30], sun: [0.52, 0.68, 0.98], sunI: 0.70, hSky: [0.24, 0.32, 0.54], hGnd: [0.07, 0.09, 0.14], hI: 0.48, fog: [0.08, 0.11, 0.18], fogD: 0.00086, elev: 0.46, az: 0.9 },
+    sunrise:   { top: [0.18, 0.30, 0.56], mid: [0.76, 0.56, 0.52], hor: [0.98, 0.74, 0.46], sun: [1.0, 0.80, 0.54], sunI: 2.05, hSky: [0.88, 0.78, 0.80], hGnd: [0.42, 0.34, 0.26], hI: 0.92, fog: [0.82, 0.68, 0.60], fogD: 0.00070, elev: 0.19, az: -1.1 },
+    morning:   { top: [0.15, 0.40, 0.80], mid: [0.46, 0.68, 0.90], hor: [0.82, 0.89, 0.94], sun: [1.0, 0.97, 0.89], sunI: 2.60, hSky: [0.80, 0.91, 1.0], hGnd: [0.42, 0.44, 0.34], hI: 1.12, fog: [0.76, 0.84, 0.88], fogD: 0.00050, elev: 0.58, az: -0.45 },
+    afternoon: { top: [0.14, 0.38, 0.78], mid: [0.44, 0.66, 0.88], hor: [0.86, 0.89, 0.86], sun: [1.0, 0.95, 0.85], sunI: 2.70, hSky: [0.84, 0.90, 0.98], hGnd: [0.46, 0.44, 0.32], hI: 1.08, fog: [0.78, 0.84, 0.84], fogD: 0.00052, elev: 0.66, az: 0.38 },
+    sunset:    { top: [0.14, 0.28, 0.60], mid: [0.62, 0.50, 0.56], hor: [1.0, 0.64, 0.34], sun: [1.0, 0.80, 0.50], sunI: 2.62, hSky: [0.85, 0.88, 0.96], hGnd: [0.42, 0.38, 0.32], hI: 1.06, fog: [0.78, 0.66, 0.60], fogD: 0.00058, elev: 0.18, az: -2.45 },
+    night:     { top: [0.02, 0.04, 0.10], mid: [0.06, 0.11, 0.24], hor: [0.12, 0.17, 0.30], sun: [0.52, 0.68, 0.98], sunI: 0.76, hSky: [0.28, 0.36, 0.58], hGnd: [0.10, 0.12, 0.18], hI: 0.58, fog: [0.08, 0.11, 0.18], fogD: 0.00084, elev: 0.46, az: 0.9 },
   };
   const tmpSunDir = new THREE.Vector3();
   let lightningTimer = 7, flashAmt = 0;
@@ -1733,7 +1764,9 @@ export function buildWorld(scene, texBank, renderer) {
 
     for (const b of birds) {
       b.ang += b.spd * dt; b.flap += dt * (4.8 + b.spd * 6);
-      b.mesh.position.set(b.cx + Math.cos(b.ang) * b.rad, b.cy + Math.sin(b.ang * 2) * 3.5, b.cz + Math.sin(b.ang) * b.rad);
+      const bx = b.cx + Math.cos(b.ang) * b.rad, bz = b.cz + Math.sin(b.ang) * b.rad;
+      const by = Math.max(b.cy + Math.sin(b.ang * 2) * 3.5, naturalTerrainHeight(bx, bz) + 22);
+      b.mesh.position.set(bx, by, bz);
       b.mesh.rotation.y = -b.ang; b.mesh.scale.y = 0.35 + Math.sin(b.flap) * 0.85;
     }
     for (const s of shards) {
@@ -1741,16 +1774,37 @@ export function buildWorld(scene, texBank, renderer) {
     }
     for (const ds of dropships) {
       ds.ang += ds.spd * dt;
-      ds.grp.position.set(Math.cos(ds.ang) * ds.rad, ds.alt + Math.sin(t * 0.5 + ds.ang) * 5, Math.sin(ds.ang) * ds.rad - 120);
+      const dx = Math.cos(ds.ang) * ds.rad, dz = Math.sin(ds.ang) * ds.rad - 120;
+      const dy = Math.max(ds.alt + Math.sin(t * 0.5 + ds.ang) * 5, naturalTerrainHeight(dx, dz) + 60);
+      ds.grp.position.set(dx, dy, dz);
       ds.grp.rotation.y = -ds.ang;
     }
     for (const cr of creatures) {
-      cr.ang += dt * 0.25; cr.phase += dt * 5.0;
-      const px = cr.cx + Math.cos(cr.ang) * 14, pz = cr.cz + Math.sin(cr.ang) * 14;
-      const gy = naturalTerrainHeight(px, pz);
-      cr.group.position.set(px, cr.fly ? Math.max(WATER_Y + 8, gy + 11 + Math.sin(cr.phase * 0.4) * 2) : Math.max(WATER_Y + 0.1, gy), pz);
-      cr.group.rotation.y = -cr.ang;
-      if (cr.legs) cr.legs.forEach((lg, li) => { lg.rotation.x = Math.sin(cr.phase + (li % 2 ? Math.PI : 0)) * 0.45; });
+      cr.phase += dt * 4.5;
+      cr.turnT = (cr.turnT || 0) - dt;
+      if (cr.turnT <= 0) { cr.turnT = 3 + Math.random() * 4; cr.ang += (Math.random() - 0.5) * 1.2; }
+      const spd = cr.fly ? 4.8 : 1.7;
+      const nx = cr.x + Math.sin(cr.ang) * spd * dt;
+      const nz = cr.z + Math.cos(cr.ang) * spd * dt;
+      const gy = naturalTerrainHeight(nx, nz);
+      const curY = cr.group.position.y;
+      if (!cr.fly) {
+        const homeDist = Math.hypot(nx - cr.cx, nz - cr.cz);
+        const badSlope = Math.abs(gy - curY) > 1.0 || gy < WATER_Y + 0.55;
+        const badPlace = homeDist > 42 || isNearBuilding(nx, nz, 8) || isRoadSurface(nx, nz, 6);
+        if (badSlope || badPlace) {
+          cr.ang += Math.PI * (0.55 + Math.random() * 0.5);
+          if (cr.legs) cr.legs.forEach((lg) => { lg.rotation.x *= 0.85; });
+          continue;
+        }
+        cr.x = nx; cr.z = nz;
+        cr.group.position.set(nx, gy + 0.04, nz);
+      } else {
+        cr.x = nx; cr.z = nz;
+        cr.group.position.set(nx, Math.max(WATER_Y + 12, gy + 14 + Math.sin(cr.phase * 0.4) * 2), nz);
+      }
+      cr.group.rotation.y = cr.ang;
+      if (cr.legs) cr.legs.forEach((lg, li) => { lg.rotation.x = Math.sin(cr.phase + (li % 2 ? Math.PI : 0)) * 0.42; });
     }
 
     world.signalPhase = (world.signalPhase + dt) % 24;
@@ -1798,6 +1852,9 @@ export function buildWorld(scene, texBank, renderer) {
         world.terrainMat.map = set.map; world.terrainMat.normalMap = set.nrm; world.terrainMat.roughnessMap = set.rgh;
         world.terrainMat.needsUpdate = true;
       }
+    }
+    if (wCfg.terrain?.rock) {
+      rockMat.color.setHex(wCfg.terrain.rock).lerp(new THREE.Color(0xffffff), 0.35);
     }
     rebuildTerrainGeometry(wCfg.terrain);
     rebuildStructures(wCfg);
