@@ -64,6 +64,23 @@ export const Sfx = {
     this.sfxBus.gain.value = 1.0;
     this.sfxBus.connect(this.master);
 
+    // Soft-clip saturation bus specifically for realistic crackling firearm reports (zero clean drum/tabla tone!)
+    this.gunBus = ctx.createGain();
+    this.gunBus.gain.value = 1.25;
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i / 127.5) - 1;
+      curve[i] = Math.tanh(x * 2.4);
+    }
+    shaper.curve = curve;
+    shaper.oversample = '2x';
+    const gunOut = ctx.createGain();
+    gunOut.gain.value = 0.72;
+    this.gunBus.connect(shaper);
+    shaper.connect(gunOut);
+    gunOut.connect(this.master);
+
     // 2.5s white noise buffer
     const len = Math.floor(ctx.sampleRate * 2.5);
     this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -175,7 +192,7 @@ export const Sfx = {
     }
   },
 
-  _burstNoise(buf, dur, vol, filterType, freqStart, freqEnd = null, q = 0.8, delay = 0, attack = 0.002) {
+  _burstNoise(buf, dur, vol, filterType, freqStart, freqEnd = null, q = 0.8, delay = 0, attack = 0.002, bus = null) {
     if (!this.ctx || !buf) return;
     const t = this.ctx.currentTime + delay;
     const src = this.ctx.createBufferSource();
@@ -189,7 +206,7 @@ export const Sfx = {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(vol, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(flt); flt.connect(g); g.connect(this.sfxBus);
+    src.connect(flt); flt.connect(g); g.connect(bus || this.sfxBus);
     src.start(t, Math.random() * 1.1, dur + 0.03);
   },
 
@@ -278,75 +295,91 @@ export const Sfx = {
     o.connect(g); g.connect(this.sfxBus); o.start(t); o.stop(t + dur + 0.02);
   },
 
-  /* AUTHENTIC PUNCHY GUNSHOTS — zero cartoon whining/cry sweeps! */
+  /* AUTHENTIC SOFT-CLIPPED FIREARM CRACKS — zero tabla/drum sine sweeps! */
   shot(kind = 'rifle') {
     if (!this.ctx) return;
-    const v = 0.92 + Math.random() * 0.16;
+    const v = 0.90 + Math.random() * 0.20;
+    const gb = this.gunBus || this.sfxBus;
     if (kind === 'blade') {
-      this._burstNoise(this.noiseBuf, 0.16, 0.24, 'bandpass', 2400 * v, 650, 2.2);
+      this._burstNoise(this.noiseBuf, 0.14, 0.28, 'bandpass', 2600 * v, 620, 2.2);
       return;
     }
     if (kind === 'emp' || kind === 'plasma') {
-      this._burstNoise(this.pinkBuf, 0.18, 0.28, 'bandpass', 1400 * v, 240, 1.5);
-      this._thump(150 * v, 42, 0.22, 0.34, 'sine');
-      this._burstNoise(this.noiseBuf, 0.05, 0.18, 'highpass', 2800, 1400, 1.0);
+      this._burstNoise(this.noiseBuf, 0.032, 0.50, 'bandpass', 3200 * v, 600, 1.2, 0, 0.001, gb);
+      this._burstNoise(this.pinkBuf, 0.18, 0.38, 'bandpass', 950 * v, 180, 1.8, 0, 0.002, gb);
+      this._burstNoise(this.pinkBuf, 0.26, 0.18, 'lowpass', 420, 90, 0.8, 0.02);
       return;
     }
     if (kind === 'shotgun') {
-      // Heavy booming 12-gauge blast + pump clack
-      this._burstNoise(this.noiseBuf, 0.055, 0.62, 'highpass', 1900, 900, 0.7);
-      this._burstNoise(this.pinkBuf, 0.28, 0.64, 'lowpass', 2200 * v, 180, 0.6);
-      this._thump(128 * v, 32, 0.22, 0.56, 'sine');
-      this._burstNoise(this.pinkBuf, 0.36, 0.18, 'lowpass', 620, 160, 0.5, 0.05);
-      this._burstNoise(this.noiseBuf, 0.04, 0.16, 'bandpass', 1800, 1200, 2.2, 0.32);
+      // Heavy 12-gauge blast: broadband crack + wide roar + outdoor valley echoes + pump clack
+      this._burstNoise(this.noiseBuf, 0.018, 0.95, 'highpass', 1400 * v, 520, 0.6, 0, 0.0008, gb);
+      this._burstNoise(this.noiseBuf, 0.085, 0.85, 'bandpass', 880 * v, 210, 0.55, 0, 0.001, gb);
+      this._burstNoise(this.pinkBuf, 0.28, 0.78, 'lowpass', 1450 * v, 140, 0.55, 0.004, 0.002, gb);
+      this._burstNoise(this.pinkBuf, 0.32, 0.28, 'lowpass', 620, 160, 0.5, 0.07);
+      this._burstNoise(this.pinkBuf, 0.44, 0.14, 'lowpass', 440, 120, 0.5, 0.18);
+      this._burstNoise(this.noiseBuf, 0.032, 0.18, 'bandpass', 2200, 1100, 2.5, 0.30);
+      this._burstNoise(this.noiseBuf, 0.030, 0.16, 'bandpass', 2900, 1600, 2.6, 0.39);
       return;
     }
     if (kind === 'sniper') {
-      // Sharp supersonic crack + deep chest boom + long valley echo
-      this._burstNoise(this.noiseBuf, 0.04, 0.70, 'highpass', 2400, 1100, 0.6);
-      this._burstNoise(this.pinkBuf, 0.36, 0.62, 'lowpass', 2800 * v, 190, 0.5);
-      this._thump(140 * v, 30, 0.26, 0.60, 'sine');
-      this._burstNoise(this.pinkBuf, 0.58, 0.22, 'lowpass', 720, 140, 0.5, 0.11);
+      // Violent supersonic whip crack + heavy powder report + canyon echo reflections
+      this._burstNoise(this.noiseBuf, 0.016, 1.0, 'highpass', 1800 * v, 700, 0.55, 0, 0.0006, gb);
+      this._burstNoise(this.noiseBuf, 0.068, 0.90, 'bandpass', 1100 * v, 260, 0.55, 0, 0.001, gb);
+      this._burstNoise(this.pinkBuf, 0.30, 0.74, 'lowpass', 1800 * v, 130, 0.5, 0.005, 0.002, gb);
+      this._burstNoise(this.pinkBuf, 0.38, 0.26, 'lowpass', 680, 150, 0.5, 0.09);
+      this._burstNoise(this.pinkBuf, 0.54, 0.16, 'lowpass', 460, 110, 0.5, 0.24);
+      this._burstNoise(this.pinkBuf, 0.62, 0.08, 'lowpass', 320, 90, 0.5, 0.42);
       return;
     }
     if (kind === 'smg') {
-      // Crisp rapid-fire compact crack
-      this._burstNoise(this.noiseBuf, 0.025, 0.44, 'bandpass', 2600 * v, 1100, 0.9);
-      this._burstNoise(this.pinkBuf, 0.095, 0.36, 'lowpass', 1650 * v, 240, 0.7);
-      this._thump(115 * v, 42, 0.07, 0.34, 'sine');
+      // Tight rapid-fire crisp supersonic pop (zero hollow boom)
+      this._burstNoise(this.noiseBuf, 0.012, 0.72, 'highpass', 2200 * v, 950, 0.7, 0, 0.0006, gb);
+      this._burstNoise(this.noiseBuf, 0.042, 0.56, 'bandpass', 1250 * v, 380, 0.75, 0, 0.001, gb);
+      this._burstNoise(this.pinkBuf, 0.095, 0.22, 'lowpass', 720, 180, 0.6, 0.018);
       return;
     }
     if (kind === 'ak47') {
-      // Heavy 7.62×39 AK bark: sharp crack + punchy low-mid bark + metallic bolt clack
-      this._burstNoise(this.noiseBuf, 0.032, 0.58, 'highpass', 2100 * v, 850, 0.7);
-      this._burstNoise(this.pinkBuf, 0.155, 0.52, 'lowpass', 1900 * v, 210, 0.65);
-      this._thump(122 * v, 36, 0.105, 0.48, 'sine');
-      this._burstNoise(this.noiseBuf, 0.022, 0.14, 'bandpass', 3600, 2200, 2.5, 0.048);
+      // Authentic 7.62x39 bark: razor crack + harsh mid-range powder punch + metallic carrier slap + tail
+      this._burstNoise(this.noiseBuf, 0.015, 0.96, 'highpass', 1750 * v, 640, 0.6, 0, 0.0006, gb);
+      this._burstNoise(this.noiseBuf, 0.058, 0.86, 'bandpass', 960 * v, 280, 0.6, 0, 0.001, gb);
+      this._burstNoise(this.pinkBuf, 0.145, 0.58, 'lowpass', 1550 * v, 175, 0.55, 0.004, 0.002, gb);
+      this._burstNoise(this.pinkBuf, 0.22, 0.20, 'lowpass', 580, 150, 0.5, 0.055);
+      this._burstNoise(this.noiseBuf, 0.018, 0.15, 'bandpass', 3800 * v, 2100, 2.8, 0.036);
       return;
     }
-    // Default tactical Carbine / 5.56 Rifle
-    this._burstNoise(this.noiseBuf, 0.026, 0.52, 'highpass', 2400 * v, 950, 0.75);
-    this._burstNoise(this.pinkBuf, 0.125, 0.44, 'lowpass', 1800 * v, 240, 0.65);
-    this._thump(118 * v, 38, 0.085, 0.42, 'sine');
-    this._burstNoise(this.noiseBuf, 0.018, 0.10, 'bandpass', 3900, 2400, 2.8, 0.042);
+    // Tactical 5.56 Carbine / Rifle crack + crisp dry outdoor snap
+    this._burstNoise(this.noiseBuf, 0.013, 0.88, 'highpass', 2000 * v, 780, 0.65, 0, 0.0006, gb);
+    this._burstNoise(this.noiseBuf, 0.048, 0.74, 'bandpass', 1150 * v, 320, 0.65, 0, 0.001, gb);
+    this._burstNoise(this.pinkBuf, 0.12, 0.42, 'lowpass', 1450 * v, 190, 0.6, 0.003, 0.0015, gb);
+    this._burstNoise(this.pinkBuf, 0.19, 0.16, 'lowpass', 620, 160, 0.5, 0.048);
+    this._burstNoise(this.noiseBuf, 0.015, 0.12, 'bandpass', 4200 * v, 2500, 3.0, 0.032);
   },
 
   reload() {
     if (!this.ctx) return;
-    // Mag out click -> Mag in clunk -> Bolt rack snap
-    this._burstNoise(this.noiseBuf, 0.035, 0.18, 'bandpass', 1800, 900, 2.4, 0.02);
-    this._burstNoise(this.noiseBuf, 0.055, 0.22, 'bandpass', 950, 420, 1.8, 0.42);
-    this._burstNoise(this.noiseBuf, 0.045, 0.24, 'bandpass', 2400, 1400, 2.0, 0.78);
-    this._thump(130, 75, 0.05, 0.16, 'triangle', 0.78);
+    // Mag release click -> Mag seat clunk -> Charging handle metallic rack
+    this._burstNoise(this.noiseBuf, 0.028, 0.18, 'bandpass', 2400, 1200, 2.8, 0.02);
+    this._burstNoise(this.noiseBuf, 0.048, 0.24, 'bandpass', 920, 380, 1.9, 0.42);
+    this._burstNoise(this.noiseBuf, 0.032, 0.26, 'bandpass', 3100, 1800, 2.6, 0.78);
+    this._burstNoise(this.noiseBuf, 0.028, 0.22, 'bandpass', 2600, 1400, 2.2, 0.86);
   },
 
   hit() {
-    this._burstNoise(this.noiseBuf, 0.038, 0.22, 'bandpass', 2800, 1400, 1.4);
-    this._thump(145, 65, 0.055, 0.18, 'triangle');
+    // Crisp flesh/armor hit tick (no musical ping)
+    this._burstNoise(this.noiseBuf, 0.028, 0.26, 'bandpass', 2400, 920, 1.2);
+    this._burstNoise(this.pinkBuf, 0.045, 0.18, 'lowpass', 420, 140, 0.9);
   },
   kill() {
-    this._burstNoise(this.pinkBuf, 0.34, 0.36, 'lowpass', 480, 90, 0.8);
-    this._thump(110, 32, 0.26, 0.32, 'sine');
+    this._burstNoise(this.pinkBuf, 0.28, 0.34, 'lowpass', 460, 95, 0.8);
+    this._burstNoise(this.noiseBuf, 0.06, 0.22, 'bandpass', 1800, 520, 1.2);
+  },
+  carImpact(heavy = true) {
+    if (!this.ctx) return;
+    const g = heavy ? 1.0 : 0.65;
+    // Metallic bumper crunch + heavy body thump + brief tire chirp
+    this._burstNoise(this.noiseBuf, 0.14, 0.58 * g, 'bandpass', 1400, 320, 1.2, 0, 0.001, this.gunBus || this.sfxBus);
+    this._burstNoise(this.pinkBuf, 0.28, 0.62 * g, 'lowpass', 520, 85, 0.6);
+    this._thump(92, 32, 0.16, 0.45 * g, 'triangle');
   },
   zombieGroan(vol = 0.5) {
     if (!this.ctx) return;
@@ -355,13 +388,15 @@ export const Sfx = {
     this._thump(96, 62, 0.52, v * 0.65, 'sawtooth');
   },
   explosion() {
-    this._burstNoise(this.pinkBuf, 1.4, 0.72, 'lowpass', 720, 75, 0.55);
-    this._burstNoise(this.noiseBuf, 0.35, 0.42, 'bandpass', 1100, 220, 0.7);
-    this._thump(92, 24, 0.68, 0.64, 'sine');
+    const gb = this.gunBus || this.sfxBus;
+    this._burstNoise(this.noiseBuf, 0.06, 0.85, 'highpass', 900, 260, 0.6, 0, 0.001, gb);
+    this._burstNoise(this.pinkBuf, 1.5, 0.82, 'lowpass', 680, 62, 0.55, 0.008);
+    this._burstNoise(this.noiseBuf, 0.42, 0.45, 'bandpass', 950, 180, 0.7, 0.03);
+    this._thump(84, 22, 0.68, 0.56, 'sine');
   },
-  pickup() { this.tone(620, 0.08, 'sine', 0.11); setTimeout(() => this.tone(880, 0.12, 'sine', 0.11), 70); },
-  heal() { this.tone(440, 0.16, 'sine', 0.11, 200); setTimeout(() => this.tone(660, 0.24, 'triangle', 0.10, 100), 110); },
-  scan() { this.tone(680, 0.36, 'sine', 0.09, 440); },
+  pickup() { this.tone(620, 0.08, 'sine', 0.10); setTimeout(() => this.tone(880, 0.11, 'sine', 0.10), 70); },
+  heal() { this.tone(440, 0.15, 'sine', 0.10, 180); setTimeout(() => this.tone(660, 0.22, 'triangle', 0.09, 100), 110); },
+  scan() { this.tone(680, 0.34, 'sine', 0.08, 420); },
   thunder() {
     this._burstNoise(this.pinkBuf, 2.8, 0.52, 'lowpass', 220, 58, 0.6, 0, 0.08);
     this._thump(54, 24, 1.6, 0.24, 'sine');
@@ -371,54 +406,62 @@ export const Sfx = {
     this.tone(392, 0.28, 'triangle', 0.065);
   },
 
-  /* Surface-aware footsteps (walk vs louder/faster sprint!) */
+  /* Distinct Surface-Aware Walk vs Sprint Footsteps + Swimming Stroke (never plays idle!) */
   step(surface = 'dirt', sprint = false) {
     if (!this.ctx) return;
     const p = 0.88 + Math.random() * 0.24;
-    const gain = sprint ? 1.42 : 0.92;
     if (surface === 'water') {
-      this._burstNoise(this.noiseBuf, sprint ? 0.18 : 0.14, 0.22 * gain, 'bandpass', 1450 * p, 620, 1.1);
-      this._burstNoise(this.pinkBuf, 0.16, 0.18 * gain, 'lowpass', 900, 320, 0.7);
+      // Rhythmic hand-scoop stroke + gentle water spray droplets
+      this._burstNoise(this.noiseBuf, sprint ? 0.22 : 0.18, sprint ? 0.28 : 0.16, 'bandpass', (sprint ? 1650 : 1200) * p, 480, 1.15, 0, 0.015);
+      this._burstNoise(this.pinkBuf, 0.24, sprint ? 0.22 : 0.13, 'lowpass', 780, 260, 0.7, 0.02, 0.02);
     } else if (surface === 'road') {
-      // Crisp hard boot tap on asphalt/concrete
-      this._burstNoise(this.noiseBuf, 0.036, 0.13 * gain, 'bandpass', 620 * p, 240, 1.6);
-      this._thump(95 * p, 48, 0.035, 0.12 * gain, 'sine');
+      if (sprint) {
+        // Hard energetic boot strike + sharp heel scuff
+        this._burstNoise(this.noiseBuf, 0.042, 0.28, 'bandpass', 1480 * p, 420, 1.2);
+        this._burstNoise(this.pinkBuf, 0.055, 0.24, 'lowpass', 420 * p, 140, 0.8);
+      } else {
+        // Soft natural walking heel-toe tap
+        this._burstNoise(this.pinkBuf, 0.048, 0.10, 'bandpass', 520 * p, 190, 1.4, 0, 0.008);
+      }
     } else if (surface === 'snow') {
-      // Soft powdery snow crunch
-      this._burstNoise(this.noiseBuf, 0.095, 0.16 * gain, 'bandpass', 1800 * p, 700, 0.9);
+      this._burstNoise(this.noiseBuf, sprint ? 0.11 : 0.09, sprint ? 0.24 : 0.11, 'bandpass', (sprint ? 2100 : 1450) * p, 620, 0.9, 0, sprint ? 0.006 : 0.018);
     } else if (surface === 'wood') {
-      this._thump(150 * p, 78, 0.06, 0.20 * gain, 'triangle');
-      this._burstNoise(this.pinkBuf, 0.045, 0.12 * gain, 'bandpass', 480 * p, 220, 2.0);
+      this._burstNoise(this.pinkBuf, sprint ? 0.068 : 0.055, sprint ? 0.28 : 0.14, 'bandpass', (sprint ? 620 : 380) * p, 180, 2.2);
+      if (sprint) this._burstNoise(this.noiseBuf, 0.032, 0.16, 'bandpass', 1500 * p, 640, 1.4);
     } else {
-      // Grass / dirt / canyon gravel crunch
-      this._burstNoise(this.pinkBuf, sprint ? 0.075 : 0.06, 0.18 * gain, 'bandpass', 880 * p, 340, 1.1);
-      this._thump(86 * p, 44, 0.042, 0.11 * gain, 'sine');
+      // Grass / dirt / gravel — clearly heavier/brighter crunch on sprint vs soft shuffle on walk
+      if (sprint) {
+        this._burstNoise(this.noiseBuf, 0.072, 0.26, 'bandpass', 1550 * p, 480, 0.95);
+        this._burstNoise(this.pinkBuf, 0.088, 0.28, 'lowpass', 620 * p, 160, 0.75);
+      } else {
+        this._burstNoise(this.pinkBuf, 0.075, 0.11, 'bandpass', 680 * p, 260, 1.2, 0, 0.012);
+      }
     }
   },
   splash() {
     if (!this.ctx) return;
-    this._burstNoise(this.noiseBuf, 0.36, 0.34, 'bandpass', 1800, 480, 0.9);
-    this._burstNoise(this.pinkBuf, 0.42, 0.30, 'lowpass', 1100, 240, 0.6);
-    this._thump(120, 42, 0.14, 0.18, 'sine');
+    // Layered plunge splash: low water displacement + frothy bubbles + high spray
+    this._burstNoise(this.pinkBuf, 0.48, 0.36, 'lowpass', 980, 220, 0.65, 0, 0.005);
+    this._burstNoise(this.noiseBuf, 0.38, 0.32, 'bandpass', 1950, 520, 0.9, 0.015, 0.008);
+    this._burstNoise(this.noiseBuf, 0.22, 0.18, 'highpass', 2600, 1100, 0.8, 0.06, 0.01);
   },
   jump() {
-    this._burstNoise(this.pinkBuf, 0.075, 0.15, 'bandpass', 540, 240, 1.1);
-    this._thump(92, 54, 0.08, 0.12, 'sine');
+    this._burstNoise(this.pinkBuf, 0.085, 0.16, 'bandpass', 580, 220, 1.1);
   },
   fallImpact(dmg = 20, fatal = false) {
     const s = fatal ? 1.5 : Math.min(1.2, 0.55 + dmg / 65);
-    this._thump(95, 28, fatal ? 0.36 : 0.18, 0.48 * s, 'sine');
-    this._burstNoise(this.pinkBuf, fatal ? 0.38 : 0.16, 0.38 * s, 'lowpass', 640, 140, 0.8);
-    if (fatal) this._burstNoise(this.noiseBuf, 0.14, 0.28, 'bandpass', 1600, 480, 1.4, 0.02);
+    this._burstNoise(this.pinkBuf, fatal ? 0.42 : 0.20, 0.52 * s, 'lowpass', 540, 95, 0.75);
+    this._burstNoise(this.noiseBuf, fatal ? 0.16 : 0.08, 0.32 * s, 'bandpass', 1400, 380, 1.1);
+    this._thump(86, 26, fatal ? 0.32 : 0.14, 0.38 * s, 'sine');
   },
   hurt() {
-    // Low muted impact thud + short breathy grunt (NO harsh buzz!)
-    this._thump(122, 64, 0.14, 0.26, 'sine');
-    this._burstNoise(this.pinkBuf, 0.16, 0.22, 'bandpass', 360, 180, 2.2);
+    // Realistic sharp breathy human grunt / exhale + dull body impact (no synth beep!)
+    this._burstNoise(this.pinkBuf, 0.18, 0.30, 'bandpass', 420, 190, 2.4, 0, 0.005);
+    this._burstNoise(this.pinkBuf, 0.12, 0.22, 'lowpass', 260, 90, 0.9);
   },
   door() {
-    this._thump(110, 48, 0.11, 0.22, 'triangle');
-    this._burstNoise(this.pinkBuf, 0.12, 0.14, 'bandpass', 420, 200, 1.4, 0.03);
+    this._burstNoise(this.pinkBuf, 0.11, 0.20, 'bandpass', 480, 180, 1.4);
+    this._burstNoise(this.noiseBuf, 0.032, 0.18, 'bandpass', 1800, 900, 2.2, 0.04);
   },
   radio() { this.tone(900, 0.035, 'sine', 0.045); setTimeout(() => this.tone(680, 0.04, 'sine', 0.04), 55); },
   ui() { this.tone(520, 0.038, 'sine', 0.065); },

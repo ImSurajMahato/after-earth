@@ -223,7 +223,7 @@ export function createHDRComposer(renderer, scene, camera, softwareGL, isMobile 
 
   const brightMat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: BRIGHT_FRAG, depthTest: false, depthWrite: false,
-    uniforms: { tDiffuse: { value: null }, uThreshold: { value: 0.92 }, uKnee: { value: 0.45 } },
+    uniforms: { tDiffuse: { value: null }, uThreshold: { value: 1.12 }, uKnee: { value: 0.38 } },
   });
   const blurMat = new THREE.ShaderMaterial({
     vertexShader: VERT, fragmentShader: BLUR_FRAG, depthTest: false, depthWrite: false,
@@ -242,12 +242,12 @@ export function createHDRComposer(renderer, scene, camera, softwareGL, isMobile 
     vertexShader: VERT, fragmentShader: COMP_FRAG, depthTest: false, depthWrite: false,
     uniforms: {
       tScene: { value: null }, tBloom: { value: null }, tRays: { value: null },
-      uBloom: { value: isMobile ? 0.28 : 0.36 },
+      uBloom: { value: isMobile ? 0.22 : 0.28 },
       uRaysAmt: { value: isMobile ? 0.22 : 0.38 },
-      uExposure: { value: 1.18 },
-      uVignette: { value: 0.20 },
-      uSat: { value: 1.14 },
-      uContrast: { value: 0.16 },
+      uExposure: { value: 1.16 },
+      uVignette: { value: 0.22 },
+      uSat: { value: 1.18 },
+      uContrast: { value: 0.20 },
       uLift: { value: new THREE.Vector3(0.0, 0.004, 0.01) },
       uGain: { value: new THREE.Vector3(1.02, 1.0, 0.97) },
       uBlurVec: { value: new THREE.Vector2(0, 0) },
@@ -279,13 +279,19 @@ export function createHDRComposer(renderer, scene, camera, softwareGL, isMobile 
   function setQuality(tier) {
     tierCur = tier;
     enabled = hasFloatRT && tier !== 'low';
-    rtScene.samples = (canMsaa && !mobileMode && (tier === 'ultra' || tier === 'high')) ? 4 : 0;
+    const hi = tier === 'extreme' || tier === 'ultra' || tier === 'high';
+    rtScene.samples = (canMsaa && !mobileMode && hi) ? 4 : 0;
+    brightMat.uniforms.uThreshold.value = tier === 'extreme' ? 1.18 : 1.06;
+    compMat.uniforms.uBloom.value = tier === 'extreme' ? (mobileMode ? 0.24 : 0.30) : (mobileMode ? 0.20 : 0.25);
+    compMat.uniforms.uContrast.value = tier === 'extreme' ? 0.24 : 0.18;
+    compMat.uniforms.uSat.value = tier === 'extreme' ? 1.22 : 1.15;
     renderer.toneMapping = enabled ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
   }
   function setMobile(m) {
     mobileMode = !!m;
-    rtScene.samples = (canMsaa && !mobileMode && (tierCur === 'ultra' || tierCur === 'high')) ? 4 : 0;
-    compMat.uniforms.uBloom.value = mobileMode ? 0.28 : 0.36;
+    const hi = tierCur === 'extreme' || tierCur === 'ultra' || tierCur === 'high';
+    rtScene.samples = (canMsaa && !mobileMode && hi) ? 4 : 0;
+    compMat.uniforms.uBloom.value = mobileMode ? 0.22 : 0.28;
   }
 
   const _sunWorld = new THREE.Vector3();
@@ -300,7 +306,7 @@ export function createHDRComposer(renderer, scene, camera, softwareGL, isMobile 
     raysMat.uniforms.uSunUv.value.set(sx, sy);
     const vis = facing > 0.05 ? Math.min(1, (facing - 0.05) * 1.4) : 0;
     const onScreen = sx > -0.35 && sx < 1.35 && sy > -0.25 && sy < 1.45 ? 1 : 0;
-    raysMat.uniforms.uWeight.value = (raysOn && !softwareGL && tierCur !== 'low') ? vis * onScreen * Math.min(1.0, intensity) * (mobileMode ? 0.26 : 0.45) : 0;
+    raysMat.uniforms.uWeight.value = (raysOn && !softwareGL && tierCur !== 'low') ? vis * onScreen * Math.min(1.0, intensity) * (tierCur === 'extreme' ? 0.52 : mobileMode ? 0.24 : 0.42) : 0;
     if (colorRGB) raysMat.uniforms.uRayColor.value.setRGB(colorRGB[0], colorRGB[1], colorRGB[2]);
   }
 

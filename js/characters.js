@@ -702,11 +702,25 @@ export function makeHeroRig(texBank, opts = {}) {
       legL.hip.rotation.x = -0.8 - c * 0.55; legR.hip.rotation.x = -0.8 + c * 0.55;
       legL.knee.rotation.x = 1.1; legR.knee.rotation.x = 1.1;
     } else if (swim) {
-      const k = Math.sin(animT * 5.2);
-      torsoG.rotation.x = 0.65;
-      armL.sh.rotation.set(-1.8 + k * 0.9, 0, 0.35); armR.sh.rotation.set(-1.8 - k * 0.9, 0, -0.35);
-      legL.hip.rotation.x = -k * 0.45; legR.hip.rotation.x = k * 0.45;
-      legL.knee.rotation.x = 0.25; legR.knee.rotation.x = 0.25;
+      if (speed > 0.35) {
+        const k = Math.sin(animT * 5.2);
+        torsoG.rotation.x = THREE.MathUtils.lerp(torsoG.rotation.x, 0.62, dt * 6);
+        armL.sh.rotation.set(-1.75 + k * 0.85, 0, 0.35); armR.sh.rotation.set(-1.75 - k * 0.85, 0, -0.35);
+        armL.el.rotation.x = -0.35; armR.el.rotation.x = -0.35;
+        legL.hip.rotation.x = -k * 0.42; legR.hip.rotation.x = k * 0.42;
+        legL.knee.rotation.x = 0.28; legR.knee.rotation.x = 0.28;
+      } else {
+        // Calm idle water treading (no arm flailing when joystick is untouched!)
+        const bob = Math.sin(animT * 1.9);
+        torsoG.position.y = 1.01 + bob * 0.032;
+        torsoG.rotation.x = THREE.MathUtils.lerp(torsoG.rotation.x, 0.06, dt * 6);
+        torsoG.rotation.z = THREE.MathUtils.lerp(torsoG.rotation.z, 0, dt * 6);
+        armL.sh.rotation.set(THREE.MathUtils.lerp(armL.sh.rotation.x, -0.18 + bob * 0.08, dt * 6), 0, 0.42 + bob * 0.06);
+        armR.sh.rotation.set(THREE.MathUtils.lerp(armR.sh.rotation.x, -0.18 - bob * 0.08, dt * 6), 0, -0.42 - bob * 0.06);
+        armL.el.rotation.x = -0.42; armR.el.rotation.x = -0.42;
+        legL.hip.rotation.x = bob * 0.14; legR.hip.rotation.x = -bob * 0.14;
+        legL.knee.rotation.x = 0.26; legR.knee.rotation.x = 0.26;
+      }
     } else if (airborne) {
       if (falling) {
         /* Real freefall panic: windmilling arms, cycling legs, tumbling torso (airship drop!) */

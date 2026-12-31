@@ -8,7 +8,7 @@ import { clamp, lerp, lerpAngle, wrapAngle, fmtDist } from './js/util.js';
 import {
   OVERLOOK_POS, CITADEL_CENTER, CITY_Y, WATER_Y, WORLD_LIMIT, BASE_ORIGIN,
   PLAYER_SPAWN, VEHICLE_SPAWNS, MISSION_ANCHORS, POIS, ACTIVE_LAYOUT, CITY_BUILDINGS,
-  terrainHeight, isInWater, isRoadSurface, riverDist, pondDist, setActiveWorldBiome,
+  terrainHeight, getSurfaceY, isInWater, isRoadSurface, riverDist, pondDist, setActiveWorldBiome,
 } from './js/worldData.js';
 import { WORLDS, getWorldById } from './js/worlds.js';
 import {
@@ -71,8 +71,34 @@ const isMobileMode = () => platformMode === 'mobile';
 function safeGroundY(x, z) {
   const mathH = terrainHeight(x, z);
   const meshH = world.getGroundY ? world.getGroundY(x, z) : -1e9;
-  return Number.isFinite(meshH) ? Math.max(mathH, meshH) : mathH;
+  const baseH = Number.isFinite(meshH) ? Math.max(mathH, meshH) : mathH;
+  return getSurfaceY(x, z, baseH);
 }
+
+/* Lobby MP3 Background Music (plays ONLY during Loading / Login / Main Menu — stops on Play!) */
+const lobbyBgmEl = $('lobbyBgm');
+let lobbyBgmWanted = true;
+function syncLobbyBgm() {
+  if (!lobbyBgmEl) return;
+  lobbyBgmEl.volume = settings.sound ? clamp(settings.vol * 0.65, 0, 1) : 0;
+  if (lobbyBgmWanted && settings.sound && !inGame) {
+    if (lobbyBgmEl.paused) lobbyBgmEl.play().catch(() => {});
+  } else {
+    lobbyBgmEl.pause();
+  }
+}
+function stopLobbyBgm() {
+  lobbyBgmWanted = false;
+  if (!lobbyBgmEl) return;
+  try { lobbyBgmEl.pause(); lobbyBgmEl.currentTime = 0; } catch (e) {}
+}
+function startLobbyBgm() {
+  lobbyBgmWanted = true;
+  syncLobbyBgm();
+}
+['pointerdown', 'touchstart', 'keydown'].forEach((ev) => {
+  addEventListener(ev, () => { if (lobbyBgmWanted && !inGame) syncLobbyBgm(); }, { passive: true });
+});
 
 /* HDR environment (image-based lighting) + PC/Mobile-safe NaN-proof HDR bloom/ACES composer */
 scene.environment = createSkyEnvironment(renderer);
@@ -103,11 +129,11 @@ let charSpinYaw = 0.28;
 
 function applyQuality(tier) {
   settings.quality = tier; saveSettings(settings);
-  const maxDpr = isMobileMode() ? 1.35 : (tier === 'ultra' ? 2 : tier === 'high' ? 1.5 : 1.0);
+  const maxDpr = tier === 'extreme' ? (isMobileMode() ? 2.0 : 2.5) : isMobileMode() ? 1.35 : (tier === 'ultra' ? 2.0 : tier === 'high' ? 1.5 : 1.0);
   const pr = isSoftwareGL ? 1.0 : Math.min(devicePixelRatio || 1, maxDpr);
   renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = tier !== 'low';
-  world.applyQuality(isSoftwareGL && (tier === 'ultra' || tier === 'high') ? 'medium' : tier);
+  world.applyQuality(isSoftwareGL && (tier === 'extreme' || tier === 'ultra' || tier === 'high') ? 'medium' : tier);
   hdr.setMobile(isMobileMode());
   hdr.resize(innerWidth, innerHeight);
   hdr.setQuality(tier);
@@ -175,7 +201,7 @@ const beaconMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), new THR
 const beaconHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBank.glowTex('rgba(255,208,72,1)', 64), transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false }));
 beaconHalo.scale.set(6, 6, 1); beaconMesh.add(beaconHalo); scene.add(beaconMesh);
 
-let enemies = [], cpMeshes = [], crateMeshes = [], grenades = [], shockwaves = [], tracers = [], sparks = [], enemyBolts = [];
+let enemies = [], cpMeshes = [], crateMeshes = [], grenades = [], shockwaves = [], tracers = [], sparks = [], enemyBolts = [], bloodPools = [];
 let cpIdx = 0, cratesGot = 0;
 let activeWorld = WORLDS[0];
 
@@ -191,6 +217,22 @@ function spawnSparkBurst(pos, color = 0xffcf70, count = 8) {
     sp.userData = { v: new THREE.Vector3((Math.random() - 0.5) * 11, 2 + Math.random() * 5.5, (Math.random() - 0.5) * 11), life: 0.35 + Math.random() * 0.22 };
     scene.add(sp); sparks.push(sp);
   }
+}
+function spawnBloodBurst(pos, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBank.glowTex('rgba(195,12,18,1)', 32), color: i % 2 ? 0xaa0b10 : 0xd91820, transparent: true, opacity: 0.95, depthWrite: false }));
+    sp.scale.setScalar(0.24 + Math.random() * 0.26); sp.position.copy(pos);
+    sp.userData = { v: new THREE.Vector3((Math.random() - 0.5) * 9, 1.8 + Math.random() * 4.8, (Math.random() - 0.5) * 9), life: 0.45 + Math.random() * 0.3 };
+    scene.add(sp); sparks.push(sp);
+  }
+}
+function spawnBloodPool(pos, scale = 1.25) {
+  const gy = safeGroundY(pos.x, pos.z) + 0.04;
+  const mat = new THREE.MeshBasicMaterial({ color: 0x7d080c, transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide });
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(scale * (0.8 + Math.random() * 0.45), 16), mat);
+  pool.rotation.x = -Math.PI / 2; pool.position.set(pos.x, gy, pos.z);
+  scene.add(pool); bloodPools.push({ mesh: pool, life: 16.0 });
+  if (bloodPools.length > 24) { const old = bloodPools.shift(); scene.remove(old.mesh); old.mesh.geometry.dispose(); old.mesh.material.dispose(); }
 }
 
 /* ==================== 3. Player Progression, Dual Currency, Skills, Base & Stats ==================== */
@@ -603,7 +645,8 @@ function fireWeapon() {
       if (bestE.rig) bestE.rig.flashHit(true);
       if (bestCrit) { player.stats.headshots++; if (player.stats.headshots >= 5) unlockAch('headshot_5'); }
       const hm = $('hitMark'); hm.style.opacity = '1'; setTimeout(() => { hm.style.opacity = '0'; }, 100);
-      spawnSparkBurst(bestE.group.position.clone().add(new THREE.Vector3(0, bestE.kind === 'sentinel' ? 0 : 1.2, 0)), bestCrit ? 0xffd23e : 0xff7040, bestCrit ? 12 : 6);
+      spawnSparkBurst(bestE.group.position.clone().add(new THREE.Vector3(0, bestE.kind === 'sentinel' ? 0 : 1.2, 0)), bestCrit ? 0xffd23e : 0xff7040, bestCrit ? 10 : 5);
+      if (bestE.kind !== 'sentinel') spawnBloodBurst(bestE.group.position.clone().add(new THREE.Vector3(0, 1.2, 0)), bestCrit ? 14 : 8);
       showDmgNum(bestE.group.position, bestCrit ? `CRIT -${dmg}!` : `-${dmg}`, bestCrit ? 'crit' : '');
       Sfx.hit();
       if (bestE.hp <= 0) killEnemy(bestE);
@@ -620,7 +663,8 @@ function killEnemy(e) {
   if (player.stats.kills >= 10) unlockAch('hunter_10');
   if (player.combo >= 5) unlockAch('combo_5');
   gainRewards(e.spark, e.gold || 80, e.group.position); gainXp(e.xp);
-  spawnSparkBurst(e.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)), e.isBoss ? 0xff2f6d : 0xff7a3c, e.isBoss ? 34 : 16);
+  spawnSparkBurst(e.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)), e.isBoss ? 0xff2f6d : 0xff7a3c, e.isBoss ? 28 : 12);
+  if (e.kind !== 'sentinel') { spawnBloodBurst(e.group.position.clone().add(new THREE.Vector3(0, 1.0, 0)), e.isBoss ? 28 : 16); spawnBloodPool(e.group.position, e.isBoss ? 1.85 : 1.2); }
   if (hasPower('explosive')) spawnShockwave(e.group.position, 0xffaa33, 6.5, 0.42);
   Sfx.kill(); if (e.kind === 'sentinel') e.group.visible = false;
   toast(`${e.name} down  +${e.spark} ⚡ · +${e.gold || 80} 🪙`);
@@ -682,12 +726,21 @@ function toggleVehicle() {
     player.pos.set(ex, ey, ez); player.vy = 0; player.airPeakY = ey; player.onGround = true; hero.group.visible = true;
     $('weaponBox').style.display = 'flex'; $('speedoBox').style.display = 'none'; toast('Exited ' + v.spec.name); Sfx.door(); return;
   }
-  let best = null, bd = 7.0;
+  let best = null, bd = 7.8;
   for (const v of vehicles) { const d = v.pos.distanceTo(player.pos); if (d < bd) { bd = d; best = v; } }
+  for (const tc of cityAI.traffic) { const d = tc.pos.distanceTo(player.pos); if (d < bd) { bd = d; best = tc; } }
   if (best) {
-    inVehicle = best; document.body.dataset.driving = '1'; aiming = false; firingHold = false;
+    if (best.isTraffic) {
+      best.hijacked = true;
+      best.speed = 0; best.curSpeed = 0; best.brake = false;
+      toast(`Hijacked ${best.spec.name}!`);
+    } else {
+      toast(`Driving ${best.spec.name}`);
+    }
+    inVehicle = best; document.body.dataset.driving = '1'; aiming = false; firingHold = false; sprintLock = false;
+    if ($('mSprint')) $('mSprint').classList.remove('on');
     hero.group.visible = false; $('weaponBox').style.display = 'none'; $('speedoBox').style.display = 'flex';
-    $('vehNameLbl').textContent = best.spec.name; camYaw = best.yaw + Math.PI; Sfx.door(); toast(`Driving ${best.spec.name}`);
+    $('vehNameLbl').textContent = best.spec.name; camYaw = best.yaw + Math.PI; Sfx.door();
   } else toast('No vehicle nearby', true);
 }
 function getNearestInteract() {
@@ -697,7 +750,12 @@ function getNearestInteract() {
     if (p.type === 'clinic' && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) < 14) return { kind: 'clinic', label: `[E] ${p.name} — Full Heal` };
   }
   if (Math.hypot(player.pos.x - BASE_ORIGIN.x, player.pos.z - BASE_ORIGIN.z) < 14) return { kind: 'base', label: '[E] Manage Outpost Base' };
-  if (!inVehicle) for (const v of vehicles) if (v.pos.distanceTo(player.pos) < 5.5) return { kind: 'veh', label: `[F] Drive ${v.spec.name}` };
+  if (!inVehicle) {
+    let bestV = null, bd = 7.5;
+    for (const v of vehicles) { const d = v.pos.distanceTo(player.pos); if (d < bd) { bd = d; bestV = v; } }
+    for (const tc of cityAI.traffic) { const d = tc.pos.distanceTo(player.pos); if (d < bd) { bd = d; bestV = tc; } }
+    if (bestV) return { kind: 'veh', label: `[F] Drive ${bestV.spec.name}` };
+  }
   return null;
 }
 function doInteract() {
@@ -920,6 +978,45 @@ function updatePlayer(dt) {
     player.stats.distDriven += v.pos.distanceTo(prevPos);
     player.pos.copy(v.pos); player.yaw = v.yaw; player.speed = Math.abs(v.speed);
     player.airPeakY = v.pos.y;
+    // Real GTA-style vehicle roadkill collisions against pedestrians & enemies!
+    const vSpd = Math.abs(v.speed);
+    if (vSpd > 3.0) {
+      const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+      for (const p of cityAI.pedestrians) {
+        if (p.dead || !p.rig.group.visible) continue;
+        if (Math.hypot(p.pos.x - v.pos.x, p.pos.z - v.pos.z) < 2.35) {
+          const hitDmg = vSpd >= 7.5 ? 999 : Math.round(vSpd * 10);
+          p.hp -= hitDmg;
+          const bPos = p.pos.clone().add(new THREE.Vector3(0, 1.0, 0));
+          spawnBloodBurst(bPos, vSpd >= 7.5 ? 24 : 12);
+          spawnBloodPool(p.pos, vSpd >= 7.5 ? 1.5 : 0.9);
+          Sfx.carImpact(vSpd >= 7.5);
+          player.hitShake = Math.max(player.hitShake, vSpd >= 7.5 ? 0.45 : 0.25);
+          if (p.hp <= 0) {
+            p.dead = true; p.deadT = 0;
+            p.vel.set(fx * (vSpd * 0.9 + 4) + (Math.random() - 0.5) * 3, 4.5 + Math.min(4, vSpd * 0.18), fz * (vSpd * 0.9 + 4) + (Math.random() - 0.5) * 3);
+            toast('Pedestrian struck!', true);
+          } else {
+            p.panicT = 6.0;
+          }
+        }
+      }
+      for (const e of enemies) {
+        if (e.dead || e.kind === 'sentinel') continue;
+        if (Math.hypot(e.group.position.x - v.pos.x, e.group.position.z - v.pos.z) < 2.65) {
+          const hitDmg = Math.max(30, Math.round(vSpd * 18));
+          e.hp -= hitDmg; e.hitFlash = 0.25; e.stagger = 0.4;
+          const ePos = e.group.position.clone().add(new THREE.Vector3(0, 1.1, 0));
+          spawnBloodBurst(ePos, 18);
+          spawnBloodPool(e.group.position, 1.25);
+          Sfx.carImpact(true);
+          showDmgNum(e.group.position, `RAM -${hitDmg}!`, 'crit');
+          player.hitShake = Math.max(player.hitShake, 0.38);
+          e.group.position.x += fx * 2.2; e.group.position.z += fz * 2.2;
+          if (e.hp <= 0) killEnemy(e);
+        }
+      }
+    }
     if (Math.abs(v.speed) > 1.2 && !lookDragging) camYaw = lerpAngle(camYaw, v.yaw + Math.PI, Math.min(1, dt * 2.2));
     return;
   }
@@ -928,7 +1025,13 @@ function updatePlayer(dt) {
   let vx = 0, vz = 0, sprint = false;
   if (player.dodgeT > 0) { player.dodgeT = Math.max(0, player.dodgeT - dt); vx = player.dodgeDir.x * 14; vz = player.dodgeDir.z * 14; }
   else {
-    const fwdIn = clamp(((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0)) + touchMoveY, -1, 1);
+    // Cancel Auto-Run cleanly if pulling joystick back or pressing S/Down
+    if (sprintLock && (touchMoveY < -0.35 || keys.KeyS || keys.ArrowDown)) {
+      sprintLock = false;
+      if ($('mSprint')) $('mSprint').classList.remove('on');
+    }
+    const rawFwd = ((keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0)) + touchMoveY;
+    const fwdIn = clamp(sprintLock ? Math.max(1, rawFwd) : rawFwd, -1, 1);
     const strIn = clamp(((keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0)) + touchMoveX, -1, 1);
     const moving = Math.hypot(fwdIn, strIn) > 0.08;
     sprint = moving && (!!keys.ShiftLeft || touchSprint || sprintLock) && player.stamina > 2 && !keys.KeyC;
@@ -1031,9 +1134,9 @@ function updatePlayer(dt) {
     recoil: player.recoil, stagger: player.hitShake > 0.15 ? 1 : 0,
   });
 
-  if (player.speed > 0.45 && (player.onGround || swim)) {
+  if (player.speed > (swim ? 0.65 : 0.45) && (player.onGround || swim)) {
     footstepT += dt;
-    const stepInt = swim ? 0.48 : sprint ? 0.25 : player.crouch ? 0.56 : 0.40;
+    const stepInt = swim ? 0.56 : sprint ? 0.24 : player.crouch ? 0.58 : 0.44;
     if (footstepT >= stepInt) {
       footstepT = 0;
       const surf = swim ? 'water' : isOnWoodPorch(nx, nz) ? 'wood' : isRoadSurface(nx, nz) ? 'road' : activeWorld.id === 'frostpeak' ? 'snow' : 'dirt';
@@ -1586,7 +1689,7 @@ $('pGarage').onclick = () => { togglePause(); openModal('modalGarage'); };
 $('pPhoto').onclick = () => { togglePause(); togglePhotoMode(true); };
 $('pSaves').onclick = () => { togglePause(); openModal('modalSaves'); };
 $('pSettings').onclick = () => { togglePause(); openModal('modalSettings'); };
-$('pMenu').onclick = () => { paused = false; $('modalPause').style.display = 'none'; inGame = false; $('hud').style.display = 'none'; $('menu').style.display = 'flex'; };
+$('pMenu').onclick = () => { paused = false; $('modalPause').style.display = 'none'; inGame = false; sprintLock = false; $('hud').style.display = 'none'; $('menu').style.display = 'flex'; startLobbyBgm(); };
 $('hudMapBtn').onclick = () => openModal('modalMap');
 $('hudCharBtn').onclick = () => openModal('modalChar');
 $('hudSettingsBtn').onclick = () => openModal('modalSettings');
@@ -1678,8 +1781,8 @@ $('sWeather').onchange = (e) => { settings.weatherMode = e.target.value; saveSet
 $('sSens').oninput = (e) => { settings.sens = parseFloat(e.target.value); saveSettings(settings); };
 $('sAutoAim').onchange = (e) => { settings.autoAim = e.target.checked; saveSettings(settings); };
 $('sInvert').onchange = (e) => { settings.invertY = e.target.checked; saveSettings(settings); };
-$('sSound').onchange = (e) => { settings.sound = e.target.checked; saveSettings(settings); Sfx.setVolume(settings.vol, settings.sound); };
-$('sVol').oninput = (e) => { settings.vol = parseFloat(e.target.value); saveSettings(settings); Sfx.setVolume(settings.vol, settings.sound); };
+$('sSound').onchange = (e) => { settings.sound = e.target.checked; saveSettings(settings); Sfx.setVolume(settings.vol, settings.sound); syncLobbyBgm(); };
+$('sVol').oninput = (e) => { settings.vol = parseFloat(e.target.value); saveSettings(settings); Sfx.setVolume(settings.vol, settings.sound); syncLobbyBgm(); };
 if ($('sPlanar')) $('sPlanar').onchange = (e) => { settings.planarRefl = e.target.checked; world.planarEnabled = e.target.checked; saveSettings(settings); };
 if ($('sVolumetric')) $('sVolumetric').onchange = (e) => { settings.volumetric = e.target.checked; hdr.setVolumetrics(e.target.checked); saveSettings(settings); };
 if ($('sMotionBlur')) $('sMotionBlur').onchange = (e) => { settings.motionBlur = e.target.checked; hdr.setMotionBlur(e.target.checked); saveSettings(settings); };
@@ -1780,7 +1883,7 @@ $('sFps').onchange = (e) => { settings.showFps = e.target.checked; saveSettings(
     if (inVehicle) toggleVehicle();
     else { const inter = getNearestInteract(); if (inter?.kind === 'veh') toggleVehicle(); else doInteract(); }
   });
-  bindTap('mSprint', () => { sprintLock = !sprintLock; $('mSprint').classList.toggle('on', sprintLock); });
+  bindTap('mSprint', () => { sprintLock = !sprintLock; $('mSprint').classList.toggle('on', sprintLock); toast(sprintLock ? 'Auto-Run ON' : 'Auto-Run OFF'); });
   bindHold('mGas', () => { vehGas = true; }, () => { vehGas = false; });
   bindHold('mBrake', () => { vehBrake = true; }, () => { vehBrake = false; });
   bindHold('mSteerL', () => { vehSteerL = true; }, () => { vehSteerL = false; });
@@ -1804,9 +1907,10 @@ $('btnLgSubmit').onclick = async () => {
     $('loginScreen').style.display = 'none'; $('menu').style.display = 'flex';
   } catch (err) { $('lgMsg').textContent = err.message || 'Offline — use Play as Guest'; }
 };
-$('btnLgGuest').onclick = () => { $('loginScreen').style.display = 'none'; $('menu').style.display = 'flex'; };
+$('btnLgGuest').onclick = () => { $('loginScreen').style.display = 'none'; $('menu').style.display = 'flex'; startLobbyBgm(); };
 
 function startLoadingSequence() {
+  startLobbyBgm();
   const tips = [
     'Hold LMB for full-auto AK-47 fire · Aim straight UP at aerial Sentinels!',
     'Visit 10 completely different biome worlds with unique terrain & creatures!',
@@ -1839,7 +1943,8 @@ if (latestIdx >= 0) {
   $('btnContinue').onclick = () => { const data = loadSlot(latestIdx); applySaveData(data); startSession(false); if (!player.completedMissions.includes(player.missionIdx)) startMission(player.missionIdx, true); };
 }
 function startSession(fresh = true) {
-  Sfx.init(); Sfx.resume(); Sfx.setVolume(settings.vol, settings.sound); Sfx.startMusic();
+  stopLobbyBgm(); // Stop lobby MP3 music cleanly as soon as gameplay begins!
+  Sfx.init(); Sfx.resume(); Sfx.setVolume(settings.vol, settings.sound);
   enterMobileFullscreenLandscape();
   $('menu').style.display = 'none'; $('loginScreen').style.display = 'none'; $('loadingScreen').style.display = 'none';
   $('hud').style.display = 'block'; inGame = true; paused = false;
@@ -1933,6 +2038,7 @@ function loop() {
   });
   for (let i = tracers.length - 1; i >= 0; i--) { tracers[i].life -= dt; if (tracers[i].life <= 0) { scene.remove(tracers[i].line); tracers.splice(i, 1); } }
   for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.userData.life -= dt; s.position.addScaledVector(s.userData.v, dt); s.userData.v.y -= 14 * dt; s.material.opacity = Math.max(0, s.userData.life * 2); if (s.userData.life <= 0) { scene.remove(s); s.material.dispose(); sparks.splice(i, 1); } }
+  for (let i = bloodPools.length - 1; i >= 0; i--) { const bp = bloodPools[i]; bp.life -= dt; if (bp.life < 4) bp.mesh.material.opacity = Math.max(0, (bp.life / 4) * 0.78); if (bp.life <= 0) { scene.remove(bp.mesh); bp.mesh.geometry.dispose(); bp.mesh.material.dispose(); bloodPools.splice(i, 1); } }
   for (let i = shockwaves.length - 1; i >= 0; i--) { const sw = shockwaves[i]; sw.t += dt; const u = sw.t / sw.dur; sw.mesh.scale.setScalar(1 + u * sw.maxRadius); sw.mesh.material.opacity = (1 - u) * 0.85; if (u >= 1) { scene.remove(sw.mesh); sw.mesh.geometry.dispose(); sw.mesh.material.dispose(); shockwaves.splice(i, 1); } }
   for (let i = enemyBolts.length - 1; i >= 0; i--) {
     const eb = enemyBolts[i]; eb.life -= dt; eb.mesh.position.addScaledVector(eb.dir, 26 * dt);
@@ -1977,7 +2083,11 @@ if (qa) {
   else if (qa === 'night') { startSession(true); qaPrep(); settings.timeMode = 'night'; timeT = 0.02; player.pos.set(0, safeGroundY(0, -295), -295); camYaw = 0; camPitch = 0.04; world.applyEnvironment(0.1, 1, player.pos, 0.02, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
   else if (qa === 'mobile') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'morning'; timeT = 0.44; player.pos.set(-10, safeGroundY(-10, 260), 260); camYaw = 0.08; camPitch = -0.08; world.applyEnvironment(0.1, 1, player.pos, 0.44, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
   else if (qa === 'mobile_veh') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'afternoon'; timeT = 0.52; const v0 = vehicles[0]; player.pos.set(v0.pos.x + 3.2, safeGroundY(v0.pos.x + 3.2, v0.pos.z + 1.4), v0.pos.z + 1.4); camYaw = 0.85; camPitch = -0.08; world.applyEnvironment(0.1, 1, player.pos, 0.52, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'mobile_hijack') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'afternoon'; timeT = 0.52; const tc = cityAI.traffic[0]; if (tc) { tc.curSpeed = 0; player.pos.set(tc.pos.x + 3.2, safeGroundY(tc.pos.x + 3.2, tc.pos.z + 1.2), tc.pos.z + 1.2); camYaw = 0.9; camPitch = -0.06; } world.applyEnvironment(0.1, 1, player.pos, 0.52, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
   else if (qa === 'mobile_drive') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'afternoon'; timeT = 0.52; const v0 = vehicles[0]; player.pos.set(v0.pos.x, v0.pos.y, v0.pos.z); toggleVehicle(); world.applyEnvironment(0.1, 1, player.pos, 0.52, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'bridge') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'morning'; timeT = 0.45; player.pos.set(27.8, safeGroundY(27.8, 92), 92); camYaw = 0.04; camPitch = -0.08; world.applyEnvironment(0.1, 1, player.pos, 0.45, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'water') { setPlatform('mobile'); startSession(true); qaPrep(); settings.timeMode = 'morning'; timeT = 0.46; player.pos.set(-340, WATER_Y - 0.65, 240); player.speed = 0; player.onGround = false; camYaw = 0.4; camPitch = -0.10; hero.animate(0.1, { speed: 0, swim: true }); world.applyEnvironment(0.1, 1, player.pos, 0.46, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
+  else if (qa === 'extreme') { startSession(true); qaPrep(); applyQuality('extreme'); settings.timeMode = 'morning'; timeT = 0.44; player.pos.set(-10, safeGroundY(-10, 260), 260); camYaw = 0.08; camPitch = -0.08; world.applyEnvironment(0.1, 1, player.pos, 0.44, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
   else if (qa === 'city') { startSession(true); qaPrep(); settings.timeMode = 'sunset'; timeT = 0.72; player.pos.set(0, safeGroundY(0, -295), -295); camYaw = 0; camPitch = 0.02; world.applyEnvironment(0.1, 1, player.pos, 0.72, 'sunny'); updateCamera(1); updateHUD(0.1); renderFrame(); }
 } else {
   startLoadingSequence();

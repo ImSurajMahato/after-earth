@@ -4,7 +4,7 @@ import * as THREE from '../lib/three.module.js';
 const loader = new THREE.TextureLoader();
 
 export function createTextureBank(renderer) {
-  const maxAniso = renderer.capabilities.getMaxAnisotropy ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
+  const maxAniso = renderer.capabilities.getMaxAnisotropy ? Math.min(16, renderer.capabilities.getMaxAnisotropy()) : 4;
   const cache = new Map();
 
   function loadTex(url, srgb = true, repeat = true) {

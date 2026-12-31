@@ -158,30 +158,31 @@ export function buildWorld(scene, texBank, renderer) {
     starPos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
   }
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-  const starsMat = new THREE.PointsMaterial({ color: 0xeaf2ff, size: 1.9, sizeAttenuation: false, transparent: true, opacity: 0.2, fog: false });
+  const starsMat = new THREE.PointsMaterial({ color: 0xeaf2ff, size: 1.7, sizeAttenuation: false, transparent: true, opacity: 0.0, fog: false });
   const starPoints = new THREE.Points(starGeo, starsMat);
+  starPoints.visible = false;
   scene.add(starPoints);
 
-  /* Realistic cratered 3D Moon sphere */
+  /* Realistic cratered 3D Moon sphere (never blown out like a daytime sun!) */
   const moonGroup = new THREE.Group();
   const moonMat = new THREE.MeshStandardMaterial({
-    envMapIntensity: 0.4,
+    envMapIntensity: 0.25,
     map: texBank.moon.map,
     normalMap: texBank.moon.normalMap,
     normalScale: new THREE.Vector2(1.4, 1.4),
-    roughness: 0.95, metalness: 0.0,
+    roughness: 0.96, metalness: 0.0,
     emissive: new THREE.Color(0x9fb8d8),
     emissiveMap: texBank.moon.map,
-    emissiveIntensity: 0.35, fog: false,
+    emissiveIntensity: 0.16, fog: false,
   });
-  const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(128, 32, 24), moonMat);
+  const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(52, 32, 24), moonMat);
   moonMesh.rotation.y = 1.9;
   moonGroup.add(moonMesh);
   const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({
     map: texBank.glowTex('rgba(195,220,255,1)', 128),
-    transparent: true, opacity: 0.20, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+    transparent: true, opacity: 0.10, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
   }));
-  moonHalo.scale.set(390, 390, 1);
+  moonHalo.scale.set(160, 160, 1);
   moonGroup.add(moonHalo);
   moonGroup.position.set(380, 520, -1180);
   scene.add(moonGroup);
@@ -602,28 +603,32 @@ export function buildWorld(scene, texBank, renderer) {
     const pos = [], nrm = [], uv = [], idx = [];
     let vOff = 0;
     const tiers = [
-      { y: 1.8, r: 3.4, cnt: 7, tilt: 0.52 },
-      { y: 3.1, r: 3.1, cnt: 6, tilt: 0.46 },
-      { y: 4.5, r: 2.8, cnt: 6, tilt: 0.42 },
-      { y: 5.9, r: 2.4, cnt: 5, tilt: 0.37 },
-      { y: 7.3, r: 2.0, cnt: 5, tilt: 0.31 },
-      { y: 8.6, r: 1.5, cnt: 5, tilt: 0.25 },
-      { y: 9.8, r: 1.0, cnt: 4, tilt: 0.17 },
-      { y: 10.9, r: 0.55, cnt: 3, tilt: 0.10 },
+      { y: 1.5, r: 3.7, cnt: 9, tilt: 0.56 },
+      { y: 2.5, r: 3.5, cnt: 8, tilt: 0.52 },
+      { y: 3.6, r: 3.2, cnt: 8, tilt: 0.47 },
+      { y: 4.7, r: 2.9, cnt: 7, tilt: 0.43 },
+      { y: 5.8, r: 2.6, cnt: 7, tilt: 0.39 },
+      { y: 6.9, r: 2.3, cnt: 6, tilt: 0.34 },
+      { y: 7.9, r: 1.9, cnt: 6, tilt: 0.30 },
+      { y: 8.9, r: 1.55, cnt: 5, tilt: 0.24 },
+      { y: 9.8, r: 1.2, cnt: 5, tilt: 0.19 },
+      { y: 10.6, r: 0.85, cnt: 4, tilt: 0.14 },
+      { y: 11.3, r: 0.48, cnt: 3, tilt: 0.09 },
     ];
     for (const tr of tiers) {
       for (let i = 0; i < tr.cnt; i++) {
-        const ang = (i / tr.cnt) * Math.PI * 2 + tr.y * 0.9;
-        const w = tr.r * 1.72, h = tr.r * 1.85;
-        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(tr.tilt, ang, 0, 'YXZ'));
+        const j = Math.sin(tr.y * 7.3 + i * 3.1);
+        const ang = (i / tr.cnt) * Math.PI * 2 + tr.y * 0.9 + j * 0.16;
+        const w = tr.r * (1.76 + j * 0.14), h = tr.r * (1.92 + j * 0.12);
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(tr.tilt + j * 0.06, ang, 0, 'YXZ'));
         const corners = [
           new THREE.Vector3(-w * 0.5, 0, 0), new THREE.Vector3(w * 0.5, 0, 0),
           new THREE.Vector3(w * 0.5, 0, -h), new THREE.Vector3(-w * 0.5, 0, -h),
         ];
         corners.forEach((c) => {
           c.applyQuaternion(q);
-          pos.push(c.x, c.y + tr.y, c.z);
-          nrm.push(Math.sin(ang) * 0.35, 0.88, Math.cos(ang) * 0.35);
+          pos.push(c.x, c.y + tr.y + j * 0.12, c.z);
+          nrm.push(Math.sin(ang) * 0.38, 0.86, Math.cos(ang) * 0.38);
         });
         uv.push(0, 0, 1, 0, 1, 1, 0, 1);
         idx.push(vOff, vOff + 1, vOff + 2, vOff, vOff + 2, vOff + 3);
@@ -711,8 +716,8 @@ export function buildWorld(scene, texBank, renderer) {
 
   const pineCanopyGeo = buildPineCanopyGeometry();
   const broadleafCanopyGeo = buildBroadleafCanopyGeometry();
-  const trunkGeo = new THREE.CylinderGeometry(0.11, 0.34, 10.6, 7);
-  trunkGeo.translate(0, 5.3, 0);
+  const trunkGeo = new THREE.CylinderGeometry(0.10, 0.38, 11.2, 12);
+  trunkGeo.translate(0, 5.6, 0);
   const fernGeo = buildCrossTuftGeo(2.2, 1.65);
   const reedGeo = buildCrossTuftGeo(1.5, 2.35);
 
@@ -872,6 +877,11 @@ export function buildWorld(scene, texBank, renderer) {
 
         const rd = new THREE.Mesh(new THREE.BoxGeometry(edge.w, 0.30, step + 0.35), asphaltMat);
         rd.receiveShadow = true; segG.add(rd);
+        if (edge.bridge) {
+          // Solid concrete structural box girder underside (eliminates floating thin sheet look!)
+          const girder = new THREE.Mesh(new THREE.BoxGeometry(edge.w + 0.8, 1.35, step + 0.38), concreteMat);
+          girder.position.y = -0.82; girder.castShadow = true; girder.receiveShadow = true; segG.add(girder);
+        }
         if (i % 2 === 0 || edge.bridge) {
           segG.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.32, edge.bridge ? step * 0.9 : step * 0.52), yellowLineMat));
         }
@@ -881,14 +891,15 @@ export function buildWorld(scene, texBank, renderer) {
         }
         if (edge.curb) {
           for (const sx of [-1, 1]) {
-            const sw = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.52, step + 0.35), concreteMat);
-            sw.position.set(sx * (edge.w * 0.5 + 1.2), 0.14, 0); sw.receiveShadow = true; segG.add(sw);
+            // Top of curb = ym + 0.05 + 0.13 + 0.18 = ym + 0.36 (exact match to getSurfaceY!)
+            const sw = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.36, step + 0.35), concreteMat);
+            sw.position.set(sx * (edge.w * 0.5 + 1.2), 0.13, 0); sw.receiveShadow = true; segG.add(sw);
           }
         }
         if (edge.bridge) {
           for (const sx of [-1, 1]) {
             const rail = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.15, step + 0.3), steelMat);
-            rail.position.set(sx * (edge.w * 0.5 + 2.3), 0.85, 0); rail.castShadow = true; segG.add(rail);
+            rail.position.set(sx * (edge.w * 0.5 + (edge.curb ? 2.28 : 0.18)), 0.82, 0); rail.castShadow = true; segG.add(rail);
           }
         }
         structureGroup.add(segG);
@@ -902,14 +913,14 @@ export function buildWorld(scene, texBank, renderer) {
           const pts = [];
           for (let k = 0; k <= 14; k++) {
             const u = k / 14 - 0.5;
-            pts.push(new THREE.Vector3(sx * (edge.w * 0.5 + 1.4), Math.cos(u * Math.PI) * 12.5 - 6.8, u * len * 0.94));
+            pts.push(new THREE.Vector3(sx * (edge.w * 0.5 + (edge.curb ? 1.8 : 0.4)), Math.cos(u * Math.PI) * 12.5 - 5.2, u * len * 0.94));
           }
-          const arch = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 20, 0.58, 7, false), concreteMat);
+          const arch = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.58, 8, false), concreteMat);
           arch.castShadow = true; arch.receiveShadow = true; bg.add(arch);
         }
-        for (const f of [-0.28, 0.28]) {
-          const pier = new THREE.Mesh(new THREE.BoxGeometry(edge.w + 2.2, 48, 2.8), concreteMat);
-          pier.position.set(0, -24, f * len); pier.castShadow = true; bg.add(pier);
+        for (const f of [-0.47, -0.24, 0.24, 0.47]) {
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(edge.w + (edge.curb ? 4.8 : 1.4), 52, f === -0.47 || f === 0.47 ? 5.6 : 2.8), concreteMat);
+          pier.position.set(0, -26.2, f * len); pier.castShadow = true; pier.receiveShadow = true; bg.add(pier);
         }
         structureGroup.add(bg);
       }
@@ -1703,9 +1714,10 @@ export function buildWorld(scene, texBank, renderer) {
     scene.environment = texBank.updateEnvironment(top, mid, hor, hG, tmpSunDir, nightF);
 
     world.nightFactor = Math.max(nightF, cloudDark * 0.45);
-    starsMat.opacity = nightF * (1.0 - cloudDark) * 0.96;
-    moonMat.emissiveIntensity = 0.25 + nightF * 0.62;
-    moonHalo.material.opacity = (0.14 + nightF * 0.28) * (1.0 - cloudDark * 0.72);
+    starPoints.visible = nightF > 0.28 && cloudDark < 0.85;
+    starsMat.opacity = Math.max(0, (nightF - 0.28) / 0.72) * (1.0 - cloudDark) * 0.88;
+    moonMat.emissiveIntensity = 0.14 + nightF * 0.34;
+    moonHalo.material.opacity = (0.06 + nightF * 0.18) * (1.0 - cloudDark * 0.72);
     for (const w of emissiveWindows) w.emissiveIntensity = 0.08 + Math.pow(world.nightFactor, 1.5) * 0.85;
     for (const l of lamps) l.halo.material.opacity = 0.10 + world.nightFactor * 0.72;
     for (const cm of lightCones) cm.opacity = world.nightFactor * 0.11;
@@ -1738,11 +1750,11 @@ export function buildWorld(scene, texBank, renderer) {
 
     // Ambient floating pollen / fireflies / snow / embers / sand!
     const bid = world.activeTheme?.id || 'vanguard';
-    if (bid === 'frostpeak') { ambMat.color.setHex(0xf2f8ff); ambMat.size = 0.55; ambMat.opacity = 0.75; }
-    else if (bid === 'caldera') { ambMat.color.setHex(0xff7e30); ambMat.size = 0.62; ambMat.opacity = 0.85; }
-    else if (bid === 'voidrift') { ambMat.color.setHex(0x4affd8); ambMat.size = 0.68; ambMat.opacity = 0.78; }
-    else if (nightF > 0.45) { ambMat.color.setHex(0xc8ff68); ambMat.size = 0.58; ambMat.opacity = 0.88; }
-    else { ambMat.color.setHex(0xfff0c2); ambMat.size = 0.42; ambMat.opacity = 0.48; }
+    if (bid === 'frostpeak') { ambMat.color.setHex(0xf2f8ff); ambMat.size = 0.44; ambMat.opacity = 0.62; }
+    else if (bid === 'caldera') { ambMat.color.setHex(0xff7e30); ambMat.size = 0.48; ambMat.opacity = 0.78; }
+    else if (bid === 'voidrift') { ambMat.color.setHex(0x4affd8); ambMat.size = 0.52; ambMat.opacity = 0.70; }
+    else if (nightF > 0.45) { ambMat.color.setHex(0xc8ff68); ambMat.size = 0.44; ambMat.opacity = 0.76; }
+    else { ambMat.color.setHex(0xfff0c2); ambMat.size = 0.22; ambMat.opacity = 0.14; }
     const aa = ambGeo.attributes.position.array;
     const vyBase = bid === 'frostpeak' ? -3.4 : bid === 'caldera' ? 2.8 : 0.25;
     for (let i = 0; i < AMB_N; i++) {
@@ -1875,7 +1887,7 @@ export function buildWorld(scene, texBank, renderer) {
   };
 
   world.applyQuality = (tier) => {
-    const mapSz = tier === 'ultra' ? 4096 : tier === 'high' ? 2048 : tier === 'medium' ? 1024 : 512;
+    const mapSz = (tier === 'extreme' || tier === 'ultra') ? 4096 : tier === 'high' ? 2048 : tier === 'medium' ? 1024 : 512;
     if (tier === 'low') {
       sun.castShadow = false;
       reflectRT.setSize(128, 128);
@@ -1883,7 +1895,7 @@ export function buildWorld(scene, texBank, renderer) {
       if (fernInst) fernInst.visible = false;
     } else {
       sun.castShadow = true;
-      const rs = tier === 'ultra' ? 768 : tier === 'high' ? 512 : 256;
+      const rs = tier === 'extreme' ? 1024 : tier === 'ultra' ? 768 : tier === 'high' ? 512 : 256;
       if (reflectRT.width !== rs) reflectRT.setSize(rs, rs);
       if (sun.shadow.mapSize.x !== mapSz) { sun.shadow.mapSize.set(mapSz, mapSz); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
       if (trunkInst && canopyInst) trunkInst.count = canopyInst.count = tier === 'medium' ? Math.min(curFoliageMaxTrees, 520) : curFoliageMaxTrees;

@@ -606,11 +606,11 @@ function buildLayout(id) {
     Object.assign(nodes, {
       ov:   { x: -18,  z: 278, y: 24.5, kind: 'mountain' },
       ov1:  { x: 52,   z: 232, y: 14.5, kind: 'mountain' },
-      brS:  { x: 24,   z: 148, y: 9.0,  kind: 'bridge' },
-      mRoad:{ x: 18,   z: 10,  y: 7.5,  kind: 'city' },
+      brS:  { x: 24,   z: 148, y: 10.6, kind: 'bridge' },
+      mRoad:{ x: 18,   z: 10,  y: 9.2,  kind: 'city' },
       // East Pine Village
-      eV:   { x: 380,  z: 40,  y: 12.0, kind: 'city' },
-      eB:   { x: 255,  z: 10,  y: 9.5,  kind: 'bridge' },
+      eV:   { x: 380,  z: 40,  y: 13.0, kind: 'city' },
+      eB:   { x: 255,  z: 10,  y: 12.2, kind: 'bridge' },
       // West Ranger Camp & Marsh Creek
       wV:   { x: -390, z: 40,  y: 11.5, kind: 'city' },
       // Distant Northern Vanguard City District (proper open-world travel!)
@@ -915,13 +915,21 @@ export function naturalTerrainHeight(x, z) {
     }
   }
 
-  // Smooth non-bridge road beds cleanly into terrain
+  // Smooth non-bridge road beds cleanly into terrain; keep bridge channels depressed below decks!
   for (const e of ROAD_EDGES) {
-    if (e.bridge) continue;
     const na = ROAD_NODES[e.a], nb = ROAD_NODES[e.b];
     if (!na || !nb) continue;
     const r = distToSegmentSq(x, z, na.x, na.z, nb.x, nb.z);
     const dist = Math.sqrt(r.d2);
+    if (e.bridge) {
+      // Only depress interior of bridge span so river/bank terrain never pokes through the asphalt!
+      if (r.t > 0.08 && r.t < 0.92 && dist < e.w * 0.95) {
+        const deckY = lerp(na.y, nb.y, r.t) + Math.sin(r.t * Math.PI) * 2.2;
+        const m = (1 - smoothstep(e.w * 0.52, e.w * 0.94, dist)) * Math.sin(r.t * Math.PI);
+        h = lerp(h, Math.min(h, deckY - 1.9), clamp(m * 1.15, 0, 1));
+      }
+      continue;
+    }
     if (dist < 18) h = lerp(h, lerp(na.y, nb.y, r.t) - 0.08, 1 - smoothstep(6.0, 17.5, dist));
   }
   return h;
@@ -938,8 +946,32 @@ export function terrainHeight(x, z) {
     const na = ROAD_NODES[e.a], nb = ROAD_NODES[e.b];
     if (!na || !nb) continue;
     const r = distToSegmentSq(x, z, na.x, na.z, nb.x, nb.z);
-    const hw = e.w * 0.5 + 1.8;
-    if (r.d2 <= hw * hw) h = Math.max(h, lerp(na.y, nb.y, r.t) + Math.sin(r.t * Math.PI) * 1.4);
+    const hw = e.w * 0.5 + (e.curb ? 2.4 : 0.25);
+    if (r.d2 <= hw * hw) h = Math.max(h, getRoadY(e, r.t) + (Math.sqrt(r.d2) > e.w * 0.5 && e.curb ? 0.36 : 0.20));
+  }
+  return h;
+}
+
+/* Exact visible walking/driving surface height shared identically by player, vehicles, traffic & NPCs! */
+export function getSurfaceY(x, z, baseH = null) {
+  let h = baseH !== null && Number.isFinite(baseH) ? baseH : naturalTerrainHeight(x, z);
+  if (ACTIVE_LAYOUT?.citadelCenter) {
+    const citD = Math.hypot(x - CITADEL_CENTER.x, z - CITADEL_CENTER.z);
+    if (citD < 49.5) h = Math.max(h, CITADEL_Y);
+  }
+  for (const e of ROAD_EDGES) {
+    const na = ROAD_NODES[e.a], nb = ROAD_NODES[e.b];
+    if (!na || !nb) continue;
+    const r = distToSegmentSq(x, z, na.x, na.z, nb.x, nb.z);
+    const d = Math.sqrt(r.d2);
+    const hw = e.w * 0.5;
+    if (d <= hw) {
+      const roadTop = getRoadY(e, r.t) + 0.20;
+      if (e.bridge || Math.abs(roadTop - h) < 2.5) h = Math.max(h, roadTop);
+    } else if (e.curb && d <= hw + 2.4) {
+      const swTop = getRoadY(e, r.t) + 0.36;
+      if (e.bridge || Math.abs(swTop - h) < 2.5) h = Math.max(h, swTop);
+    }
   }
   return h;
 }
@@ -958,19 +990,20 @@ export function isRoadSurface(x, z, margin = 0) {
   return false;
 }
 
-export function isOnBridge(x, z) {
+export function isOnBridge(x, z, margin = 0) {
   for (const e of ROAD_EDGES) {
     if (!e.bridge) continue;
     const na = ROAD_NODES[e.a], nb = ROAD_NODES[e.b];
     if (!na || !nb) continue;
     const r = distToSegmentSq(x, z, na.x, na.z, nb.x, nb.z);
-    if (r.d2 <= (e.w * 0.5 + 2.2) ** 2) return true;
+    const hw = e.w * 0.5 + (e.curb ? 2.4 : 0.3) + margin;
+    if (r.d2 <= hw * hw) return true;
   }
   return false;
 }
 
 export function isInWater(x, z) {
-  if (isOnBridge(x, z)) return false;
+  if (isOnBridge(x, z, -0.1)) return false;
   if (ACTIVE_LAYOUT?.citadelCenter && Math.hypot(x - CITADEL_CENTER.x, z - CITADEL_CENTER.z) < 51) return false;
   return naturalTerrainHeight(x, z) < WATER_Y - 0.15;
 }
@@ -978,5 +1011,5 @@ export function isInWater(x, z) {
 export function getRoadY(edge, t) {
   const na = ROAD_NODES[edge.a], nb = ROAD_NODES[edge.b];
   if (!na || !nb) return CITY_Y;
-  return lerp(na.y, nb.y, t) + (edge.bridge ? Math.sin(t * Math.PI) * 1.4 : 0);
+  return lerp(na.y, nb.y, t) + (edge.bridge ? Math.sin(t * Math.PI) * 2.2 : 0);
 }
